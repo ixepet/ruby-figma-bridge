@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## v0.5.1 — 养宠情况 v5：figma-lint 驱动规范清理轮（0 warn、零视觉回归）
+- 用 figma-lint 犬食报告驱动清理：四张学生卡片归入新建 `02_内容/学生卡片列表` 分区帧（纯分组容器 clipsContent=false）、两个弹窗页背景重新整帧 clone 同步并保持 z 序、四处默认名节点改名
+- 验收双工具链：v5 截图与 v4 截图 **MD5 字节级完全一致**（零视觉回归）；figma-lint 复检 **0 error / 0 warn**（剩余 17 info 均为设计上可接受），可寻址命名 94.9%→95.9%
+- Figma 版本存档 `2435016526314246192`；polish log 追加 v5 章节（含«lint 定问题→改组织→像素 diff 证明零回归»标准闭环与分区帧 clipsContent 坑）
+
 ## v0.5.0 — figma-lint：图层组织体检命令（执行报告下一阶段第 1 项落地）
 - 新增 `lib/layer_lint.rb`：图层组织体检引擎——REXML 解析 get_metadata 结构树（自动裁尾部说明文本、跳过隐藏节点），R1-R8 规则（分区前缀/前缀 z 序/默认名可寻址性/弹窗背景克隆帧/浮层 z 序 error/toast 置顶/根下文本/空帧），背景装饰区默认名降级 info，弹窗浮层命名豁免 R1，strict 模式 warn→error，markdown 报告（超长名称截断）
 - 新增 `scripts/figma-lint.rb`：在线模式（连 MCP）+ 离线 `--file=` 模式；存在 error 时退出码 1（CI 门禁）；注册进 `config/mcp.toml` skills（25 个命令）

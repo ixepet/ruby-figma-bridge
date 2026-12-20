@@ -25,6 +25,8 @@ ruby bin/figma figma-pages "<fileUrl>"                          # 列页面
 ruby bin/figma figma-inspect "<fileUrl>?node-id=1-2"          # 节点结构树
 ruby bin/figma figma-lint "<fileUrl>?node-id=1-2" --out=lint.md # ★图层组织体检（R1-R8，规范见 docs/layer-organization.md）
 # 离线体检已保存的 metadata：ruby bin/figma figma-lint --file=meta.xml [--strict=true]
+# 规范清理轮标准闭环（v5 验证）：先 figma-lint 定问题 → 只改图层组织（分区帧/改名/重 clone）→
+# 截图与改动前做像素 diff（figma-diff，要求不一致像素占比 0）→ figma-lint 复检 0 warn → 存档版本
 ```
 
 ## 3. 一条命令出开发 brief
