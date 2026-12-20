@@ -6,10 +6,12 @@
 require "json"
 require_relative "mcp_client"
 require_relative "figma_url"
+# 注意：figma.rb 与 mcp_client.rb/figma_url.rb 同在 lib/figma_bridge/ 目录，
+# require_relative 相对路径保持不变。
 
 module FigmaBridge
-  CONFIG_TOML = File.expand_path("../config/mcp.toml", __dir__)
-  CONFIG_JSON = File.expand_path("../config/mcp.json", __dir__)
+  CONFIG_TOML = File.expand_path("../../config/mcp.toml", __dir__)
+  CONFIG_JSON = File.expand_path("../../config/mcp.json", __dir__)
 
   # 优先 TOML（对齐 codex config.toml），缺失时兼容旧 JSON
   def self.load_config(path = nil)

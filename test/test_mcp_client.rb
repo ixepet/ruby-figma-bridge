@@ -5,7 +5,7 @@
 require "minitest/autorun"
 require "socket"
 require "json"
-require_relative "../lib/mcp_client"
+require_relative "../lib/figma_bridge/mcp_client"
 
 class MockMcpServer
   attr_reader :port, :requests
@@ -167,11 +167,11 @@ class TestMcpClient < Minitest::Test
       ENV["MCP_PROTOCOL_VERSION"] = "2099-01-01"
       # PROTOCOL_VERSION 在类加载时读取环境变量，需重新加载类常量验证：
       # 直接验证常量读取逻辑（load 会重新执行类定义）
-      load File.expand_path("../lib/mcp_client.rb", __dir__)
+      load File.expand_path("../lib/figma_bridge/mcp_client.rb", __dir__)
       assert_equal "2099-01-01", FigmaBridge::McpClient::PROTOCOL_VERSION
     ensure
       ENV.delete("MCP_PROTOCOL_VERSION")
-      load File.expand_path("../lib/mcp_client.rb", __dir__)
+      load File.expand_path("../lib/figma_bridge/mcp_client.rb", __dir__)
     end
     assert_equal "2025-06-18", FigmaBridge::McpClient::PROTOCOL_VERSION
   end

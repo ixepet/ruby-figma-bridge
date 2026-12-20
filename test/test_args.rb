@@ -1,7 +1,7 @@
 # test/test_args.rb — 命令行参数解析单测。
 # 运行: ruby test/test_args.rb
 require "minitest/autorun"
-require_relative "../lib/args"
+require_relative "../lib/figma_bridge/args"
 
 class TestArgs < Minitest::Test
   def test_positional_url

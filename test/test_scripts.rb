@@ -45,7 +45,8 @@ class TestScripts < Minitest::Test
   end
 
   def test_lib_syntax_ok
-    Dir[File.join(ROOT, "lib/*.rb")].each do |f|
+    files = Dir[File.join(ROOT, "lib/*.rb")] + Dir[File.join(ROOT, "lib/figma_bridge/*.rb")]
+    files.each do |f|
       assert system("ruby", "-c", f, out: File::NULL, err: File::NULL), "语法错误: #{f}"
     end
   end

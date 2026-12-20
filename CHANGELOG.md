@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## v0.8.0 — Phase 1：目录重构 + CLI 子命令分发（Gem 化第一步）
+- **目录重构**：`lib/*.rb` → `lib/figma_bridge/*.rb`（11 个文件移动），`lib/figma_bridge.rb` 为统一入口
+- **新增 `lib/figma_bridge/version.rb`**：`FigmaBridge::VERSION = "0.8.0"`
+- **新增 `lib/figma_bridge/cli.rb`**：子命令分发，短名映射（doctor/brief/lint/diff/write/version/snapshot/sync/skill → figma-* 脚本），兼容完整脚本名
+- **新增 `bin/figma-bridge`**：可执行入口，`lib` 加入 load path，支持直接执行 `./bin/figma-bridge <subcommand>`
+- **`bin/figma` 改为兼容 shim**：打印废弃警告后转发到新 CLI，旧命令名（figma-doctor）自动转换为短名（doctor）
+- **修复路径问题**：`figma.rb` 的 `CONFIG_TOML/CONFIG_JSON` 从 `../config/` 改为 `../../config/`（`__dir__` 深度变化）
+- **CLI 新增 `list` 命令**：列出核心子命令映射 + 全部可用命令
+- **测试更新**：4 个测试文件的 require 路径更新；`test_scripts.rb` 的 lib syntax 检查扩大到 `lib/figma_bridge/*.rb`；全量 **81 runs 全绿**
+- **README**：更新目录结构、用法示例，新增「从 bin/figma 迁移到 bin/figma-bridge」对照表
+- **执行文稿**：`docs/execution-plan.md`（Gem 化 + Skill 化完整执行计划，Phase 0-12 + 三篇评审）
+
 ## v0.7.0 — 代码审查整改（mcp_client/figma/brief/layer_lint/pixel_diff/session_diff/js_kit/doctor/write）
 - **mcp_client.rb**：HTTP 非 2xx 先抛带状态码+body 前 500 字符的 McpError（不再抛 JSON::ParserError 淹没真实错误）；200 但 body 非 JSON 也抛友好 McpError；notify 检查 2xx 否则 warn；PROTOCOL_VERSION 支持 `MCP_PROTOCOL_VERSION` 环境变量覆盖；SSE 单响应假设与连接不复用均写明注释
 - **figma.rb**：`whoami` 统一 unwrap（与 raw/call 返回形状一致）；SESSION_TOOLS 增加维护注释；ensure_session! 递归安全注释（poll_video 的 tries/interval 本已可配置，无需改动）

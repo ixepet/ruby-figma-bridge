@@ -1,7 +1,7 @@
 # test/test_url.rb — parse_figma_url / resolve_target 单测（不需要连 Figma）。
 # 运行: ruby test/test_url.rb
 require "minitest/autorun"
-require_relative "../lib/figma_url"
+require_relative "../lib/figma_bridge/figma_url"
 
 class TestFigmaUrl < Minitest::Test
   def test_design_with_dash_node_id

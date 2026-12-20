@@ -3,7 +3,7 @@
 require "minitest/autorun"
 require "tmpdir"
 require "fileutils"
-require_relative "../lib/pixel_diff"
+require_relative "../lib/figma_bridge/pixel_diff"
 
 class TestPixelDiff < Minitest::Test
   def setup
