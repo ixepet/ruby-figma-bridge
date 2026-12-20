@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "recipe-v1.json",
+  "title": "figma-bridge Recipe v1",
+  "description": "声明式 Figma 修改recipe。模型只填 recipe，编译器负责 JS_KIT 编译。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "ops"],
+  "properties": {
+    "schema_version": {
+      "const": "1",
+      "description": "Schema 版本号。新增可选字段兼容，破坏性变更升 major。"
+    },
+    "ops": {
+      "type": "array",
+      "description": "操作列表，按顺序执行",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["op", "target"],
+        "properties": {
+          "op": {
+            "enum": ["set_text", "set_fill", "move", "resize", "cover_text", "clear_text", "clear_fill"],
+            "description": "操作类型"
+          },
+          "target": {
+            "type": "string",
+            "description": "目标节点路径（如 \"按钮/更换底\"、\"卡片/背景\"）"
+          },
+          "value": {
+            "type": "string",
+            "description": "set_text/cover_text 的文本内容"
+          },
+          "hex": {
+            "type": "string",
+            "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
+            "description": "set_fill 的颜色值（#RGB 或 #RRGGBB）"
+          },
+          "bg": {
+            "type": "string",
+            "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
+            "description": "cover_text 的遮盖底色"
+          },
+          "dx": {
+            "type": "number",
+            "description": "move 的水平偏移"
+          },
+          "dy": {
+            "type": "number",
+            "description": "move 的垂直偏移"
+          },
+          "width": {
+            "type": "number",
+            "description": "resize 的宽度"
+          },
+          "height": {
+            "type": "number",
+            "description": "resize 的高度"
+          }
+        }
+      }
+    }
+  }
+}

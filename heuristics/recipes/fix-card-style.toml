@@ -1,0 +1,17 @@
+schema_version = "1"
+
+[[ops]]
+op = "set_text"
+target = "按钮/更换底"
+value = "更换"
+
+[[ops]]
+op = "set_fill"
+target = "卡片/背景"
+hex = "#F5F1E8"
+
+[[ops]]
+op = "cover_text"
+target = "组件实例/旧文案"
+value = "新文案"
+bg = "#6DB8B4"

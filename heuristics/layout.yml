@@ -1,0 +1,33 @@
+# layout.yml — Auto-layout → flex/grid 常见映射与陷阱
+# Phase 11: heuristics 知识库。归因、recipe 建议、lint 规则从这里读。
+
+auto_layout_mappings:
+  horizontal:
+    css: "display: flex; flex-direction: row;"
+    traps:
+      - "Figma 的 gap 映射到 CSS gap，注意浏览器兼容性"
+      - "padding 在 Figma 中是四方向独立值，CSS 简写需按序转换"
+  vertical:
+    css: "display: flex; flex-direction: column;"
+    traps:
+      - "Figma 的 itemSpacing 映射到 CSS gap"
+  grid:
+    css: "display: grid;"
+    traps:
+      - "Figma grid 的 row/column 间距需分别映射 row-gap/column-gap"
+
+spacing_traps:
+  - name: "padding 简写顺序"
+    description: "CSS padding: top right bottom left；Figma 是独立字段"
+  - name: "box-sizing"
+    description: "Figma 宽度默认含 padding（border-box），CSS 默认 content-box"
+  - name: "绝对定位子节点"
+    description: "挂在非原点父 frame 下的子节点，坐标是相对父节点的"
+
+common_fixes:
+  - scenario: "元素位置偏移"
+    check: ["padding", "margin", "position: absolute 的 top/left"]
+    recipe_op: "move"
+  - scenario: "元素尺寸不符"
+    check: ["width/height", "box-sizing", "flex-shrink"]
+    recipe_op: "resize"

@@ -4,3 +4,5 @@ verify-shots/
 *.mp4
 spec/examples.txt
 *.gem
+datasets/private/
+datasets/holdout/

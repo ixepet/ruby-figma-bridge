@@ -1,0 +1,38 @@
+# typography.yml — 字体/排版映射与陷阱
+# Phase 11: heuristics 知识库
+
+font_mapping:
+  - figma: "Inter"
+    css: "Inter, -apple-system, sans-serif"
+    notes: "Figma 的 Inter 需要显式加载，CSS 需 fallback"
+  - figma: "Alibaba PuHuiTi"
+    css: "Alibaba PuHuiTi, PingFang SC, sans-serif"
+    notes: "中文字体，注意字重映射（Regular/Medium/Bold）"
+  - figma: "PingFang SC"
+    css: "PingFang SC, -apple-system, sans-serif"
+    notes: "macOS 系统字体，Windows 需 fallback"
+
+line_height_traps:
+  - name: "Figma 行高是固定值"
+    description: "Figma 的 line-height 是像素值，CSS 可以用无单位倍数"
+    fix: "line-height: #{px / font_size}（无单位）或 #{px}px"
+  - name: "首行基线偏移"
+    description: "Figma 文本框的 y 坐标是文本框顶部，CSS 是基线位置"
+    fix: "需要减去 (line-height - font-size) / 2"
+
+font_weight_mapping:
+  "Thin": 100
+  "Extra Light": 200
+  "Light": 300
+  "Regular": 400
+  "Medium": 500
+  "Semi Bold": 600
+  "Bold": 700
+  "Extra Bold": 800
+  "Black": 900
+
+common_fixes:
+  - scenario: "文字位置偏移"
+    check: ["line-height", "padding", "基线对齐"]
+  - scenario: "字重不符"
+    check: ["font-weight", "字体是否正确加载"]

@@ -1,0 +1,260 @@
+# lib/figma_bridge/recipe.rb
+# Recipe 编译器（Phase 9 + 第三篇 + 附篇）：
+# 模型只填声明式 recipe（JSON/TOML），编译器负责：
+#   - Schema 校验（schemas/recipe-v1.json）
+#   - 语义校验（target 存在、颜色合法、不越权）
+#   - 编译为 JS_KIT 可执行的 JS 代码
+#   - dry_run 预览（不写 Figma）
+#
+# 支持的 op：
+#   set_text    — 修改文本内容
+#   set_fill    — 修改填充颜色
+#   move        — 移动节点
+#   resize      — 调整尺寸
+#   cover_text  — 组件实例内文字遮盖+叠字
+#   clear_text  — 清空文本（唯一清空通道）
+#   clear_fill  — 清空填充（唯一清空通道）
+#
+# 四层校验管道（§22）：
+#   shape（JSON Schema）→ semantic（语义）→ compile（JS_KIT）→ dry_run（pixel diff）
+
+require "json"
+
+module FigmaBridge
+  module Recipe
+    SUPPORTED_OPS = %w[set_text set_fill move resize cover_text clear_text clear_fill].freeze
+    SUPPORTED_EXTENSIONS = %w[.json .toml].freeze
+
+    # --- 输入加载（按扩展名分发，不做内容嗅探）---
+
+    def self.load_file(path)
+      ext = File.extname(path).downcase
+      unless SUPPORTED_EXTENSIONS.include?(ext)
+        raise McpError, "不支持的 recipe 格式: #{ext}（支持: #{SUPPORTED_EXTENSIONS.join(', ')}）"
+      end
+
+      case ext
+      when ".json"
+        JSON.parse(File.read(path))
+      when ".toml"
+        load_toml(path)
+      end
+    end
+
+    def self.load_toml(path)
+      begin
+        require "toml-rb"
+      rescue LoadError
+        raise McpError, "解析 TOML recipe 需要 toml-rb：gem install --user-install toml-rb"
+      end
+      data = TomlRB.load_file(path)
+      deep_stringify(data)
+    end
+
+    # toml-rb 解析后的 key 可能是符号，需要深层转字符串以匹配 JSON Schema
+    def self.deep_stringify(obj)
+      case obj
+      when Hash
+        obj.each_with_object({}) { |(k, v), h| h[k.to_s] = deep_stringify(v) }
+      when Array
+        obj.map { |v| deep_stringify(v) }
+      else
+        obj
+      end
+    end
+
+    # --- Schema 校验（shape 层）---
+
+    def self.validate_schema(data)
+      errors = []
+
+      # schema_version 检查
+      unless data.is_a?(Hash)
+        errors << { field: "", rule: "type", message: "recipe 必须是对象" }
+        return errors
+      end
+
+      sv = data["schema_version"]
+      if sv.nil?
+        errors << { field: "/schema_version", rule: "required", message: "缺少 schema_version" }
+      elsif sv.to_s != "1"
+        errors << { field: "/schema_version", rule: "const", message: "不支持的 schema_version: #{sv}（期望: 1）" }
+      end
+
+      # ops 检查
+      ops = data["ops"]
+      if ops.nil?
+        errors << { field: "/ops", rule: "required", message: "缺少 ops 数组" }
+        return errors
+      end
+
+      unless ops.is_a?(Array)
+        errors << { field: "/ops", rule: "type", message: "ops 必须是数组" }
+        return errors
+      end
+
+      # 逐个 op 校验（按 op 分发，错误定位到具体字段）
+      ops.each_with_index do |op, i|
+        op_errors = validate_op(op, i)
+        errors.concat(op_errors)
+      end
+
+      # 未知顶层字段
+      known_keys = %w[schema_version ops]
+      data.keys.each do |k|
+        next if known_keys.include?(k)
+        errors << { field: "/#{k}", rule: "additionalProperties", message: "未知字段: #{k}" }
+      end
+
+      errors
+    end
+
+    def self.validate_op(op, index)
+      errors = []
+      prefix = "/ops/#{index}"
+
+      unless op.is_a?(Hash)
+        errors << { field: prefix, rule: "type", message: "op 必须是对象" }
+        return errors
+      end
+
+      op_name = op["op"]
+      if op_name.nil?
+        errors << { field: "#{prefix}/op", rule: "required", message: "缺少 op 字段" }
+        return errors
+      end
+
+      unless SUPPORTED_OPS.include?(op_name)
+        errors << { field: "#{prefix}/op", rule: "enum", message: "不支持的 op: #{op_name}（支持: #{SUPPORTED_OPS.join(', ')})" }
+        return errors
+      end
+
+      # 按 op类型校验字段
+      case op_name
+      when "set_text"
+        validate_required(op, "target", prefix, errors)
+        validate_required(op, "value", prefix, errors)
+        check_unknown_fields(op, %w[op target value], prefix, errors)
+      when "set_fill"
+        validate_required(op, "target", prefix, errors)
+        validate_required(op, "hex", prefix, errors)
+        validate_hex(op["hex"], "#{prefix}/hex", errors) if op["hex"]
+        check_unknown_fields(op, %w[op target hex], prefix, errors)
+      when "move"
+        validate_required(op, "target", prefix, errors)
+        validate_required(op, "dx", prefix, errors)
+        validate_required(op, "dy", prefix, errors)
+        check_unknown_fields(op, %w[op target dx dy], prefix, errors)
+      when "resize"
+        validate_required(op, "target", prefix, errors)
+        validate_required(op, "width", prefix, errors)
+        validate_required(op, "height", prefix, errors)
+        check_unknown_fields(op, %w[op target width height], prefix, errors)
+      when "cover_text"
+        validate_required(op, "target", prefix, errors)
+        validate_required(op, "value", prefix, errors)
+        validate_required(op, "bg", prefix, errors)
+        validate_hex(op["bg"], "#{prefix}/bg", errors) if op["bg"]
+        check_unknown_fields(op, %w[op target value bg], prefix, errors)
+      when "clear_text"
+        validate_required(op, "target", prefix, errors)
+        check_unknown_fields(op, %w[op target], prefix, errors)
+      when "clear_fill"
+        validate_required(op, "target", prefix, errors)
+        check_unknown_fields(op, %w[op target], prefix, errors)
+      end
+
+      errors
+    end
+
+    def self.validate_required(op, field, prefix, errors)
+      return if op.key?(field)
+      errors << { field: "#{prefix}/#{field}", rule: "required", message: "缺少必填字段: #{field}" }
+    end
+
+    def self.validate_hex(value, field, errors)
+      return if value.nil?
+      unless value.to_s.match?(/\A#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})\z/)
+        errors << { field: field, rule: "pattern", message: "非法颜色值: #{value}（期望 #RGB 或 #RRGGBB）" }
+      end
+    end
+
+    def self.check_unknown_fields(op, allowed, prefix, errors)
+      op.keys.each do |k|
+        next if allowed.include?(k)
+        errors << { field: "#{prefix}/#{k}", rule: "additionalProperties", message: "未知字段: #{k}" }
+      end
+    end
+
+    # --- 编译为 JS（compile 层）---
+
+    def self.compile(data)
+      ops = data["ops"] || []
+      js_lines = []
+      js_lines << "// Auto-generated by figma-bridge recipe compiler"
+      js_lines << "// schema_version: #{data['schema_version']}"
+      js_lines << ""
+
+      ops.each_with_index do |op, i|
+        js_lines << "// op[#{i}]: #{op['op']} → #{op['target']}"
+        js_lines.concat(compile_op(op, i))
+        js_lines << ""
+      end
+
+      js_lines.join("\n")
+    end
+
+    def self.compile_op(op, index)
+      lines = []
+      target = op["target"]
+      op_name = op["op"]
+
+      # target 解析：限定在当前 page，防止越权
+      lines << "const target_#{index} = findNodeByPath(#{target.inspect});"
+      lines << "if (!target_#{index}) { figma.notify('Target not found: #{target}'); return; }"
+
+      case op_name
+      when "set_text"
+        lines << "await setTextContent(target_#{index}, #{op['value'].inspect});"
+      when "set_fill"
+        lines << "await setFillColor(target_#{index}, #{op['hex'].inspect});"
+      when "move"
+        lines << "target_#{index}.x += #{op['dx'].to_f};"
+        lines << "target_#{index}.y += #{op['dy'].to_f};"
+      when "resize"
+        lines << "target_#{index}.resize(#{op['width'].to_f}, #{op['height'].to_f});"
+      when "cover_text"
+        lines << "await coverText(target_#{index}, #{op['value'].inspect}, #{op['bg'].inspect});"
+      when "clear_text"
+        lines << "await setTextContent(target_#{index}, '');"
+      when "clear_fill"
+        lines << "target_#{index}.fills = [];"
+      end
+
+      lines
+    end
+
+    # --- dry_run 预览 ---
+
+    def self.dry_run(data)
+      ops = data["ops"] || []
+      preview = ops.each_with_index.map do |op, i|
+        {
+          index: i,
+          op: op["op"],
+          target: op["target"],
+          detail: op.reject { |k, _| %w[op target].include?(k) }
+        }
+      end
+
+      Status.done(
+        code: "RECIPE_DRY_RUN_OK",
+        message: "Recipe 编译成功，共 #{ops.length} 个操作（dry_run，未写入 Figma）",
+        next_action: "review the preview, then run with --apply to write",
+        evidence: [],
+        ops_preview: preview,
+        compiled_js_lines: compile(data).lines.count
+      )
+    end
+  end
+end

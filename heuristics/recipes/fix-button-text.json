@@ -1,0 +1,21 @@
+{
+  "schema_version": "1",
+  "ops": [
+    {
+      "op": "set_text",
+      "target": "按钮/更换底",
+      "value": "更换"
+    },
+    {
+      "op": "set_fill",
+      "target": "卡片/背景",
+      "hex": "#F5F1E8"
+    },
+    {
+      "op": "move",
+      "target": "学生卡片/张小明-RENO",
+      "dx": 0,
+      "dy": 12
+    }
+  ]
+}

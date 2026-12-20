@@ -20,6 +20,8 @@ Gem::Specification.new do |s|
     "scripts/*.rb",
     "config/mcp.example.toml",
     "skills/**/*",
+    "schemas/*.json",
+    "heuristics/**/*",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"

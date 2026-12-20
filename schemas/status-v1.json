@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "status-v1.json",
+  "title": "figma-bridge Status Machine Output v1",
+  "description": "所有命令 --json统一返回的状态机格式。输出侧 additionalProperties: true（向前兼容）。",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["status", "code"],
+  "properties": {
+    "status": {
+      "enum": ["DONE", "NEEDS_FIX", "NEEDS_CONFIRM", "BLOCKED"],
+      "description": "状态：DONE=成功，NEEDS_FIX=需修复，NEEDS_CONFIRM=需确认，BLOCKED=被阻断"
+    },
+    "code": {
+      "type": "string",
+      "description": "稳定错误码/状态码，见 lib/figma_bridge/error_codes.rb"
+    },
+    "message": {
+      "type": "string",
+      "description": "面向人的描述信息"
+    },
+    "next_action": {
+      "type": ["string", "null"],
+      "description": "建议的下一步命令"
+    },
+    "evidence": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "证据文件路径列表"
+    }
+  }
+}

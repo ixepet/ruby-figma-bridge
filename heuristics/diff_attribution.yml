@@ -1,0 +1,51 @@
+# diff_attribution.yml — 像素 diff 区域归因规则
+# Phase 11: 当 diff 检测到差异区域时，按以下规则归因并建议 recipe。
+
+attribution_rules:
+  - kind: "offset"
+    signals: ["位置偏移", "错位", "position", "offset", "平移"]
+    likely_cause: "元素位置偏移，检查 padding/margin/absolute 定位"
+    suggested_recipe: "move"
+    priority: 1
+
+  - kind: "size"
+    signals: ["尺寸不符", "大小", "width", "height", "拉伸", "压缩"]
+    likely_cause: "元素尺寸不匹配，检查 width/height/box-sizing/flex"
+    suggested_recipe: "resize"
+    priority: 2
+
+  - kind: "color"
+    signals: ["颜色", "色差", "color", "fill", "background", "偏暗", "偏亮"]
+    likely_cause: "颜色不匹配，检查 fill/background 色值和透明度"
+    suggested_recipe: "set_fill"
+    priority: 3
+
+  - kind: "text"
+    signals: ["文本", "文字", "text", "font", "字号", "字重", "行高"]
+    likely_cause: "文本内容或字体样式不符，检查 font-family/size/weight/line-height"
+    suggested_recipe: "set_text"
+    priority: 4
+
+  - kind: "radius"
+    signals: ["圆角", "radius", "border-radius"]
+    likely_cause: "圆角半径不符，检查 border-radius"
+    suggested_recipe: null
+    priority: 5
+
+  - kind: "shadow"
+    signals: ["阴影", "shadow", "box-shadow", "投影"]
+    likely_cause: "阴影参数不符，检查 box-shadow 的 x/y/blur/spread/color"
+    suggested_recipe: null
+    priority: 6
+
+  - kind: "z-order"
+    signals: ["层级", "z-order", "遮挡", "覆盖", "被遮挡"]
+    likely_cause: "层级顺序错误，检查 z-index 或 DOM 顺序"
+    suggested_recipe: null
+    priority: 7
+
+# 归因置信度：信号命中越多，置信度越高
+confidence:
+  high: "命中 2+ 信号"
+  medium: "命中 1 信号"
+  low: "无信号命中，需人工分析"

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "run-v1.json",
+  "title": "figma-bridge Eval Run Log v1",
+  "description": "实战评测运行日志（第四篇）。每次实验运行记录，用于数据闭环分析。",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["run_id", "dataset_version", "model", "task_id", "status"],
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "description": "每次运行的唯一标识"
+    },
+    "dataset_version": {
+      "type": "string",
+      "description": "数据集版本（holdout 集版本冻结，前后结果可对比）"
+    },
+    "model": {
+      "type": "string",
+      "description": "模型标识（如 deepseek-v4, qwen-max）"
+    },
+    "profile": {
+      "type": "string",
+      "enum": ["safe", "advanced"],
+      "description": "模型 profile：safe=受限执行，advanced=允许自由 JS"
+    },
+    "task_id": {
+      "type": "string",
+      "description": "任务/样本标识"
+    },
+    "status": {
+      "enum": ["DONE", "NEEDS_FIX", "NEEDS_CONFIRM", "BLOCKED", "FAILED"],
+      "description": "最终状态"
+    },
+    "failure_code": {
+      "type": "string",
+      "description": "失败分类码（BRIEF_INCOMPLETE/MODEL_HALLUCINATION/SCHEMA_INVALID 等）"
+    },
+    "failure_layer": {
+      "type": "string",
+      "enum": ["CLI", "heuristics", "Skill", "schema", "model"],
+      "description": "失败归属层"
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "mismatch_pct_initial": { "type": "number" },
+        "mismatch_pct_final": { "type": "number" },
+        "fix_rounds": { "type": "integer" },
+        "tokens_in": { "type": "integer", "description": "精确测量（API usage）或估算（字符数），需标注" },
+        "tokens_out": { "type": "integer" },
+        "tokens_estimated": { "type": "boolean", "description": "true=估算值，false=精确测量" },
+        "human_interventions": { "type": "integer" },
+        "wrong_writes": { "type": "integer", "description": "误写次数，目标恒为 0" },
+        "covered_user_edits": { "type": "integer", "description": "覆盖用户手改次数，目标恒为 0" }
+      }
+    },
+    "snapshot_hash_before": {
+      "type": "string",
+      "description": "运行前 snapshot hash（证明未覆盖用户手改）"
+    },
+    "snapshot_hash_after": {
+      "type": "string",
+      "description": "运行后 snapshot hash"
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["independent", "one_confirmation", "needs_strong_model"],
+      "description": "人工 verdict：独立完成/需一次确认/需强模型接手"
+    },
+    "notes": {
+      "type": "string",
+      "description": "备注"
+    }
+  }
+}

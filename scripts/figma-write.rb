@@ -23,11 +23,19 @@ ARGS = {
     return { created: frame.id, name: frame.name };
   JS
   "code_file" => "",   # 外部 .js 文件路径，优先于 code
+  "recipe" => "",      # ★ Phase 9: 声明式 recipe 文件（.json/.toml），优先于 code/code_file
+  "dry_run" => false,  # ★ Phase 9: true 时只编译预览，不写 Figma
   "with_kit" => false,  # true 时自动前置 FigmaBridge::JS_KIT（字体回退/坐标校正/遮盖文字/变量绑定等久经考验的辅助函数）
-  "confirm" => false    # 写操作确认门禁：必须显式 --confirm=true 才执行
+  "confirm" => false,   # 写操作确认门禁：必须显式 --confirm=true 才执行
+  "json" => false       # ★ Phase 10: 输出状态机 JSON 格式
 }
 
 def main
+  # ★ Phase 9: recipe 模式
+  if ARGS["recipe"].to_s != ""
+    return main_recipe
+  end
+
   unless ARGS["confirm"] == true
     abort <<~MSG
       figma-write 是写操作，已启用确认门禁（v0.6 安全模型）。
@@ -44,6 +52,80 @@ def main
   figma = FigmaBridge::Figma.new(client, p.file_key, description: "figma-use 写操作: #{ARGS['description']}")
   result = figma.use_figma(code: code, description: ARGS["description"])
   puts JSON.pretty_generate({ file_key: p.file_key, result: result })
+end
+
+# ★ Phase 9 + 第三篇 + 附篇：recipe 模式（声明式输入 → Schema 校验 → 编译 → dry_run/写入）
+def main_recipe
+  recipe_path = ARGS["recipe"]
+
+  begin
+    # Step 1: 加载 recipe（按扩展名分发 JSON/TOML）
+    data = FigmaBridge::Recipe.load_file(recipe_path)
+
+    # Step 2: Schema 校验（shape 层）
+    errors = FigmaBridge::Recipe.validate_schema(data)
+    if errors.any?
+      first = errors.first
+      result = FigmaBridge::Status.blocked(
+        code: "SCHEMA_INVALID",
+        message: "Recipe 校验失败: #{first[:message]}",
+        next_action: "fix field #{first[:field]} (rule: #{first[:rule]}) and retry",
+        evidence: [],
+        errors: errors
+      )
+      puts JSON.pretty_generate(result) if ARGS["json"]
+      abort "Recipe 校验失败:\n#{errors.map { |e| "  #{e[:field]} [#{e[:rule]}] #{e[:message]}" }.join("\n")}"
+    end
+
+    # Step 3: dry_run 预览（不写 Figma）
+    if ARGS["dry_run"] == true
+      result = FigmaBridge::Recipe.dry_run(data)
+      if ARGS["json"]
+        puts JSON.pretty_generate(result)
+      else
+        puts "Recipe dry_run 预览（#{data['ops'].length} 个操作，未写入 Figma）："
+        result[:ops_preview].each do |op|
+          puts "  [#{op[:index]}] #{op[:op]} → #{op[:target]} #{op[:detail]}"
+        end
+        puts ""
+        puts "确认无误后，去掉 --dry_run 并加 --confirm=true 执行写入。"
+      end
+      return
+    end
+
+    # Step 4: 写入需要确认门禁
+    unless ARGS["confirm"] == true
+      result = FigmaBridge::Status.needs_confirm(
+        code: "WRITE_NOT_CONFIRMED",
+        message: "Recipe 写操作需要用户确认",
+        next_action: "rerun with --confirm=true after user confirmation"
+      )
+      puts JSON.pretty_generate(result) if ARGS["json"]
+      abort "写操作确认门禁：请在用户确认后带 --confirm=true 重跑"
+    end
+
+    # Step 5: 编译并写入
+    code = FigmaBridge::Recipe.compile(data)
+    code = FigmaBridge::JS_KIT + "\n" + code if ARGS["with_kit"] == true
+
+    p = FigmaBridge.parse_figma_url(ARGS["url"])
+    client = FigmaBridge.connect
+    figma = FigmaBridge::Figma.new(client, p.file_key, description: "recipe 写操作: #{recipe_path}")
+    result = figma.use_figma(code: code, description: "recipe: #{recipe_path}")
+
+    status = FigmaBridge::Status.done(
+      code: "RECIPE_APPLIED",
+      message: "Recipe 已应用（#{data['ops'].length} 个操作）",
+      evidence: [],
+      file_key: p.file_key,
+      result: result
+    )
+    puts JSON.pretty_generate(ARGS["json"] ? status : { file_key: p.file_key, result: result })
+  rescue FigmaBridge::McpError => e
+    status = FigmaBridge::Status.blocked(code: "RECIPE_ERROR", message: e.message)
+    puts JSON.pretty_generate(status) if ARGS["json"]
+    abort e.message
+  end
 end
 
 if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]

@@ -1,5 +1,51 @@
 # CHANGELOG
 
+## v0.10.0 — Phase 7-12 + 第三篇 + 第四篇 + 附篇（剩余全部阶段完成）
+
+### Phase 10：状态机 JSON（地基）
+- **新增 `lib/figma_bridge/status.rb`**：`{status, code, message, next_action, evidence}` 统一输出
+  - status 四态：DONE / NEEDS_FIX / NEEDS_CONFIRM / BLOCKED
+- **新增 `lib/figma_bridge/error_codes.rb`**：错误码注册表（只增不删），含 default_next_action
+- **新增 `docs/error-codes.md`**：错误码文档
+
+### Phase 7：brief v2（压缩输出）
+- **新增 `lib/figma_bridge/brief_v2.rb`**：布局骨架 + tokens 映射 + 待实现清单 + 验收点
+
+### Phase 8：diff 归因
+- **新增 `lib/figma_bridge/diff_attribution.rb`**：top_regions + kind + likely_cause + suggested_recipe
+  - 内置 7 类归因规则（offset/size/color/text/radius/shadow/z-order）
+
+### Phase 9 + 第三篇 + 附篇：recipe 编译器 + Schema 治理 + TOML 支持
+- **新增 `lib/figma_bridge/recipe.rb`**：声明式 recipe 编译器
+  - 支持 op：set_text/set_fill/move/resize/cover_text/clear_text/clear_fill
+  - Schema 校验（shape 层，错误定位到 `/ops/0/hex` 级字段路径）
+  - 编译为 JS_KIT 可执行 JS
+  - dry_run 预览（不写 Figma）
+  - 按扩展名分发 `.json`/`.toml`（不做内容嗅探）
+  - TOML 深层 stringify 键（toml-rb 符号键转字符串）
+- **新增 `lib/figma_bridge/schema_validator.rb`**：JSON Schema 校验器（优先 json_schemer，内置简化校验兜底）
+- **新增 `schemas/`**：recipe-v1.json（additionalProperties: false）、status-v1.json、run-v1.json
+- **`scripts/figma-write.rb` 更新**：支持 `--recipe=FILE`、`--dry_run=true`、`--json`
+  - 四层管道：shape → semantic → compile → dry_run
+  - dry_run 默认不写 Figma，写入需 --confirm=true
+
+### Phase 11：heuristics 知识库
+- **新增 `heuristics/`**：layout.yml、diff_attribution.yml、typography.yml、figma_pitfalls.md
+- **新增 `heuristics/recipes/`**：JSON/TOML 示例 + CASES.md（3 个 few-shot 案例）
+
+### Phase 12：Skill 配方化
+- **SKILL.md v2**：状态机路由表格 + recipe 模式 + 明确禁止四条（CI 可检查）
+
+### 第四篇：实战评测框架
+- **新增 `datasets/`**：README（数据集分级/版本冻结/脱敏要求）+ EXPERIMENT_SOP.md（实验红线）
+- **新增 `schemas/run-v1.json`**：运行日志 schema（含 dataset_version、snapshot_hash、failure_layer）
+- **`.gitignore`**：datasets/private/ 和 datasets/holdout/ 不入库
+
+### 测试
+- RSpec：**159 examples 全绿**（9 个 spec 文件，新增 status_machine_spec.rb 48 examples）
+- minitest：**103 runs 全绿**
+- gemspec 更新：打包包含 `schemas/*.json` 和 `heuristics/**/*`
+
 ## v0.9.0 — Phase 4/5/6：Gemspec + Skill 化 + CI（Gem 化完成）
 
 ### Phase 4：Gemspec + 本地构建验证
