@@ -27,6 +27,22 @@ class TestArgs < Minitest::Test
     assert_equal 100, args["max_dimension"]
   end
 
+  def test_bare_flag_is_true
+    # 裸 --flag（无 =value）视为布尔 true（v0.8.1 起）
+    args = FigmaBridge::Args.parse(["--json", "--ping", "--verbose"])
+    assert_equal true, args["json"]
+    assert_equal true, args["ping"]
+    assert_equal true, args["verbose"]
+  end
+
+  def test_bare_flag_with_value_still_coerces
+    # --flag=value 仍走 JSON coerce
+    args = FigmaBridge::Args.parse(["--json=true", "--ping=false", "--count=42"])
+    assert_equal true, args["json"]
+    assert_equal false, args["ping"]
+    assert_equal 42, args["count"]
+  end
+
   def test_empty_argv
     assert_equal({}, FigmaBridge::Args.parse([]))
   end

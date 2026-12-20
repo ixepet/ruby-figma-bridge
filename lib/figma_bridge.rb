@@ -3,6 +3,7 @@
 require_relative "figma_bridge/version"
 require_relative "figma_bridge/figma_url"
 require_relative "figma_bridge/mcp_client"
+require_relative "figma_bridge/config"
 require_relative "figma_bridge/args"
 require_relative "figma_bridge/util"
 require_relative "figma_bridge/fidelity"

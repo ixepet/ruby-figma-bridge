@@ -69,12 +69,15 @@ figma-bridge/
 │   ├── figma-bridge                # ★ 新 CLI 入口（v0.8+）：figma-bridge <subcommand> [url] [--key=value ...]
 │   └── figma                       # 【已废弃】兼容 shim，转发到 figma-bridge
 ├── run_tests.sh                    # 一次跑全部测试
-├── config/mcp.toml               # 本地版 “服务注册表” = codex config.toml（[mcp_servers.figma]），TOML 解析依赖纯 Ruby gem toml-rb
+├── config/
+│   ├── mcp.toml                  # 本地配置（旧版位置，向后兼容；推荐改用 ./.figma-bridge/mcp.toml）
+│   └── mcp.example.toml          # ★ 示例配置（gem 自带，含全部字段说明，不含真实 token）
 ├── lib/
 │   ├── figma_bridge.rb             # 统一入口：require "figma_bridge"
 │   └── figma_bridge/
 │       ├── version.rb              # gem 版本号
 │       ├── cli.rb                  # ★ CLI 子命令分发（短名→脚本映射）
+│       ├── config.rb               # ★ 多级配置查找（--config > ENV > ./.figma-bridge/ > ~/.config/ > 旧版兼容）
 │       ├── mcp_client.rb           # MCP Streamable-HTTP 客户端（JSON-RPC + SSE + Mcp-Session-Id + Bearer）
 │       ├── figma_url.rb            # 官方 URL 解析规则（fileKey/nodeId/branch/make）
 │       ├── args.rb                 # 命令行参数解析（裸参=url，--key=value 覆盖 ARGS，值自动 JSON 解析）
@@ -111,8 +114,8 @@ figma-bridge/
 │   ├── figma-lint.rb               # ★图层组织体检：R1-R8 规则检查结构树，markdown 报告，error 时退出码 1（CI 门禁）
 │   ├── figma-snapshot.rb           # ★轮末快照：metadata + 时间戳 + git commit → docs/snapshots/
 │   └── figma-sync.rb               # ★轮初对照：输出«人类修改报告»，--deep 深思考开关，强制安全协议（永不覆盖用户修改）
-├── test/                           # 9 个测试文件，81 runs，./run_tests.sh 一键跑
-│   ├── test_url.rb / test_args.rb / test_mcp_client.rb / test_config.rb / test_pixel_diff.rb / test_bridge_flow.rb / test_layer_lint.rb / test_session_diff.rb / test_scripts.rb
+├── test/                           # 10 个测试文件，103 runs，./run_tests.sh 一键跑
+│   ├── test_url.rb / test_args.rb / test_mcp_client.rb / test_config.rb / test_config_lookup.rb / test_pixel_diff.rb / test_bridge_flow.rb / test_layer_lint.rb / test_session_diff.rb / test_scripts.rb
 ├── docs/research-notes.md          # 调研过程、CC/Codex 还原度结论、踩坑记录
 ├── docs/sop.md                     # ★标准工作流 v0.5（动工前采样门禁 + 图层组织规范 + 12 条铁律）
 ├── docs/layer-organization.md      # ★图层组织规范（figma-lint 的规则出处）

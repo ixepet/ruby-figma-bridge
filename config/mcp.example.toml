@@ -1,0 +1,45 @@
+# figma-bridge 配置示例 —— 复制为 mcp.toml 并按需修改
+# 放置位置（按优先级）：
+#   ./.figma-bridge/mcp.toml          （项目级，推荐）
+#   ~/.config/figma-bridge/mcp.toml   （用户级）
+# 或通过 --config=PATH / ENV["FIGMA_BRIDGE_CONFIG"] 显式指定
+#
+# 依赖: gem install --user-install toml-rb   （纯 Ruby TOML 解析器）
+# 注意：顶层数组必须写在任何 [table] 之前，否则会被归进上一个表
+
+tools = [
+  "get_design_context", "get_screenshot", "get_metadata", "get_variable_defs",
+  "get_code_connect_map", "get_code_connect_suggestions", "get_context_for_code_connect",
+  "send_code_connect_mappings", "add_code_connect_map", "download_assets", "upload_assets",
+  "get_comments", "set_comment_resolved_state", "search_design_system", "get_libraries",
+  "get_library_guidelines", "list_library_guidelines", "get_interaction_context",
+  "get_motion_context", "get_figjam", "use_figma", "html_to_figma", "generate_figma_design",
+  "send_code_to_figma", "create_session", "create_new_file", "create_branch",
+  "save_file_version", "send_feedback", "whoami",
+  "generate_image", "generate_vector_illustration", "generate_diagram", "export_video",
+  "create_shader", "get_shader", "update_shader", "list_shaders", "list_file_shaders",
+  "create_generative_plugin", "get_generative_plugin", "update_generative_plugin", "list_generative_plugins",
+  "create_custom_skill", "edit_custom_skill",
+  "weave_list_tools", "weave_get_tool_inputs", "weave_run_tool", "weave_get_tool_run_output",
+  "weave_cancel_tool_run", "weave_find_model", "weave_run_model", "weave_get_model_run_output",
+  "weave_search_workspace", "weave_get_workflow", "weave_get_node_catalog", "weave_build_workflow",
+  "weave_upload_asset", "weave_request_report", "update_library_guidelines"
+]
+
+[mcp_servers.figma]
+url = "http://127.0.0.1:3845/mcp"          # 本地桌面 Dev Mode MCP server（免 token）
+remote_url = "https://mcp.figma.com/mcp"   # 远程 server（需 OAuth token）
+use_remote = false                           # true 时用 remote_url
+bearer_token_env_var = "FIGMA_OAUTH_TOKEN"  # 对应 codex 的 bearer_token_env_var
+env_override = "FIGMA_MCP_URL"                # 环境变量可整体覆盖 url
+
+[mcp_servers.figma.client_info]
+name = "figma-bridge"
+version = "0.8.0"
+
+[defaults.screenshot]
+max_dimension = 2048
+enable_base64_response = true   # 沙箱/无 curl 场景必须内联 base64
+
+[defaults.design_context]
+client_languages = "typescript"

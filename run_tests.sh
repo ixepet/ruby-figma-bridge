@@ -6,6 +6,7 @@ ruby test/test_url.rb
 ruby test/test_args.rb
 ruby test/test_mcp_client.rb
 ruby test/test_config.rb
+ruby test/test_config_lookup.rb
 ruby test/test_pixel_diff.rb
 ruby test/test_bridge_flow.rb
 ruby test/test_layer_lint.rb

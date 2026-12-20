@@ -1,65 +1,214 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 # @command figma-doctor
-# @desc 环境自检：ruby 版本、toml-rb、vips CLI、TOML 配置、skills 指向的脚本、CLI 命令清单；--ping=1 会真的连一次 MCP 握手。
-# @usage ruby bin/figma figma-doctor            # 本地检查
-#        ruby bin/figma figma-doctor --ping=true  # 含连通性检查
+# @desc 环境自检（Phase 2 重写）：
+#       - 检查项：ruby/toml-rb/rexml、vips/vipsheader/node/playwright、config 多级查找、MCP 握手
+#       - 缺失的外部依赖（vips/node/playwright）给修复 hint，不直接失败（warn 状态）
+#       - --json 输出稳定结构 {ok, checks:[{name,status,detail,hint}]}，供 Agent 程序化决策
+#       - 打印当前命中的配置文件路径及来源
+# @usage figma-bridge doctor              # 本地检查（human 可读输出）
+#        figma-bridge doctor --json       # 稳定 JSON 输出
+#        figma-bridge doctor --ping=true  # 含 MCP 握手 + whoami
 require_relative "../lib/figma_bridge"
 require "json"
 
 ARGS = {
-  "ping" => false
+  "ping" => false,
+  "json" => false,
+  "config" => nil
 }
 
 def main
   root = File.expand_path("..", __dir__)
   checks = []
-  ok = lambda do |name, pass, detail = ""|
-    checks << { name: name, pass: !!pass, detail: detail }
+
+  # status: "pass" | "warn" | "fail"
+  # fail  → 关键问题，exit 1
+  # warn  → 缺失可选依赖，给 hint 但不失败
+  # pass  → 一切正常
+  add = lambda do |name, status, detail = "", hint = ""|
+    checks << { name: name, status: status, detail: detail, hint: hint }
   end
 
-  ok.call("ruby >= 2.6", RUBY_VERSION >= "2.6", RUBY_VERSION)
+  # --- Ruby 环境 ---
+  if RUBY_VERSION >= "2.6"
+    add.call("ruby", "pass", RUBY_VERSION)
+  else
+    add.call("ruby", "fail", RUBY_VERSION, "需要 Ruby >= 2.6，请升级")
+  end
+
+  # --- toml-rb ---
   begin
     require "toml-rb"
-    ok.call("toml-rb 可加载", true, "TOML 配置可解析")
+    add.call("toml-rb", "pass", "TOML 配置可解析")
   rescue LoadError
-    ok.call("toml-rb 可加载", false, "gem install --user-install toml-rb")
+    add.call("toml-rb", "fail", "未安装", "gem install --user-install toml-rb")
   end
-  ok.call("vips CLI 可用（像素 diff）", FigmaBridge::PixelDiff.vips_available?,
-          FigmaBridge::PixelDiff.vips_available? ? FigmaBridge::PixelDiff.vips_bin : "未找到 vips，安装 libvips（如 brew install vips）")
+
+  # --- rexml ---
+  begin
+    require "rexml/document"
+    add.call("rexml", "pass", REXML::VERSION)
+  rescue LoadError
+    add.call("rexml", "fail", "未安装", "gem install --user-install rexml")
+  end
+
+  # --- vips（可选，缺失 warn 不 fail）---
+  if FigmaBridge::PixelDiff.vips_available?
+    add.call("vips", "pass", FigmaBridge::PixelDiff.vips_bin)
+  else
+    add.call("vips", "warn", "未找到", "brew install vips（像素 diff 功能需要）")
+  end
+
+  # --- vipsheader（可选，缺失 warn 不 fail）---
   begin
     bin = FigmaBridge::PixelDiff.vipsheader_bin
-    ok.call("vipsheader 可用（尺寸探测）", true, bin)
+    add.call("vipsheader", "pass", bin)
   rescue FigmaBridge::DiffError => e
-    ok.call("vipsheader 可用（尺寸探测）", false, "#{e.message}；安装完整 libvips（如 brew install vips）")
+    add.call("vipsheader", "warn", e.message[0, 80], "brew install vips（包含 vipsheader）")
   end
+
+  # --- node（可选，缺失 warn 不 fail）---
+  node_path = `which node 2>/dev/null`.strip
+  if !node_path.empty?
+    node_version = `node --version 2>/dev/null`.strip
+    add.call("node", "pass", node_version.empty? ? node_path : "#{node_version} (#{node_path})")
+  else
+    add.call("node", "warn", "未找到", "brew install node（Playwright 渲染验收需要）")
+  end
+
+  # --- playwright（可选，缺失 warn 不 fail）---
+  pw_path = `which playwright 2>/dev/null`.strip
+  if !pw_path.empty?
+    add.call("playwright", "pass", pw_path)
+  elsif !node_path.empty?
+    # node 在但 playwright 不在，检查 npx playwright
+    npx_pw = `npx playwright --version 2>/dev/null`.strip
+    if !npx_pw.empty?
+      add.call("playwright", "pass", "npx: #{npx_pw}")
+    else
+      add.call("playwright", "warn", "未找到", "npm install -g playwright 或 npm i -D playwright")
+    end
+  else
+    add.call("playwright", "warn", "未找到", "先安装 node，再 npm install -g playwright")
+  end
+
+  # --- config 多级查找 ---
+  config_path = ARGS["config"]
   begin
-    cfg = FigmaBridge.load_config
+    cfg, found_path, source = FigmaBridge::Config.load_with_source(config_path)
+    source_label = {
+      explicit: "--config 指定",
+      env: "ENV[FIGMA_BRIDGE_CONFIG]",
+      project: "项目级 .figma-bridge/mcp.toml",
+      user: "用户级 ~/.config/figma-bridge/mcp.toml",
+      legacy_project: "旧版项目级 config/mcp.toml",
+      example: "gem 示例配置（仅提示）"
+    }[source] || source.to_s
+
+    if source == :example
+      add.call("config", "warn", "命中示例配置: #{found_path}",
+               "请创建 ./.figma-bridge/mcp.toml 或 ~/.config/figma-bridge/mcp.toml")
+    else
+      add.call("config", "pass", "#{source_label}: #{found_path}")
+    end
+
+    # 检查关键字段
     srv = (cfg["mcp_servers"] || cfg["mcpServers"])["figma"]
-    ok.call("config/mcp.toml 可解析", !!srv, "url=#{FigmaBridge.cfg_get(srv, 'url')}")
-    missing = (cfg["skills"] || {}).reject { |_, path| File.exist?(File.join(root, path)) }
-    ok.call("skills 全部指向真实脚本", missing.empty?, missing.empty? ? "#{cfg['skills'].length} 个" : "缺失: #{missing.keys.join(',')}")
-    ok.call("tools 清单 >= 60", (cfg["tools"] || []).length >= 60, "#{(cfg['tools'] || []).length} 个")
-  rescue StandardError => e
-    ok.call("config/mcp.toml 可解析", false, e.message)
+    if srv.is_a?(Hash)
+      url = FigmaBridge::Config.cfg_get(srv, "url")
+      add.call("config [mcp_servers.figma]", "pass", "url=#{url}")
+    else
+      add.call("config [mcp_servers.figma]", "fail", "缺失", "配置中需要 [mcp_servers.figma] 段")
+    end
+
+    # skills 检查（仅旧版项目级配置有此字段）
+    if cfg["skills"]
+      missing = (cfg["skills"] || {}).reject { |_, path| File.exist?(File.join(root, path)) }
+      if missing.empty?
+        add.call("skills脚本指向", "pass", "#{cfg['skills'].length} 个")
+      else
+        add.call("skills脚本指向", "warn", "缺失: #{missing.keys.join(',')}", "检查 scripts/ 目录")
+      end
+    end
+
+    # tools 清单检查
+    tools_count = (cfg["tools"] || []).length
+    if tools_count >= 60
+      add.call("tools 清单", "pass", "#{tools_count} 个")
+    else
+      add.call("tools 清单", "warn", "#{tools_count} 个（期望 >= 60）", "参考 config/mcp.example.toml 补全")
+    end
+  rescue FigmaBridge::McpError => e
+    add.call("config", "fail", e.message[0, 120], "参考 config/mcp.example.toml 创建配置")
   end
+
+  # --- 脚本完整性 ---
   scripts = Dir[File.join(root, "scripts/*.rb")]
-  ok.call("脚本数量", scripts.length >= 20, "#{scripts.length} 个脚本")
+  if scripts.length >= 20
+    add.call("scripts", "pass", "#{scripts.length} 个脚本")
+  else
+    add.call("scripts", "warn", "#{scripts.length} 个（期望 >= 20）")
+  end
+
+  # --- MCP 握手（仅 --ping=true）---
   if ARGS["ping"] == true
     begin
-      client = FigmaBridge.connect
+      client = FigmaBridge.connect(config_path)
       client.connect!
       w = FigmaBridge::McpClient.unwrap(client.call_tool("whoami", {}))
       w = w["whoami"] if w.is_a?(Hash) && w["whoami"].is_a?(Hash)
-      ok.call("MCP 握手 + whoami", true, (w["email"] || w["handle"]).to_s)
+      email = (w["email"] || w["handle"]).to_s
+      add.call("MCP 握手 + whoami", "pass", email)
+
+      # planKey 检查
+      plan_key = w["planKey"] || w["plan_key"] || (w["plans"] && w["plans"].first)
+      if plan_key
+        add.call("planKey", "pass", plan_key.to_s)
+      else
+        add.call("planKey", "warn", "whoami 未返回 planKey")
+      end
     rescue StandardError => e
-      ok.call("MCP 握手 + whoami", false, e.message[0, 120])
+      add.call("MCP 握手 + whoami", "fail", e.message[0, 120],
+               "检查 config 中的 url 是否正确，或 Figma Desktop Dev Mode 是否启用")
     end
   end
 
-  puts JSON.pretty_generate(checks: checks, all_pass: checks.all? { |c| c[:pass] })
-  checks.each { |c| warn format("%-4s %-34s %s", c[:pass] ? "PASS" : "FAIL", c[:name], c[:detail]) }
-  exit(checks.all? { |c| c[:pass] } ? 0 : 1)
+  # --- 输出 ---
+  has_fail = checks.any? { |c| c[:status] == "fail" }
+  has_warn = checks.any? { |c| c[:status] == "warn" }
+  ok = !has_fail
+
+  if ARGS["json"] == true
+    # 稳定 JSON 结构：{ok, checks:[{name,status,detail,hint}]}
+    puts JSON.pretty_generate({
+      ok: ok,
+      checks: checks.map { |c| { name: c[:name], status: c[:status], detail: c[:detail], hint: c[:hint] } }
+    })
+  else
+    # Human 可读输出
+    puts "figma-bridge doctor — 环境自检"
+    puts ""
+    checks.each do |c|
+      icon = { "pass" => "PASS", "warn" => "WARN", "fail" => "FAIL" }[c[:status]]
+      line = format("%-4s %-28s %s", icon, c[:name], c[:detail])
+      line += "  → #{c[:hint]}" if c[:hint] && !c[:hint].empty? && c[:status] != "pass"
+      puts line
+    end
+    puts ""
+    puts "配置查找顺序："
+    FigmaBridge::Config.search_order_description.each { |s| puts "  #{s}" }
+    puts ""
+    if has_fail
+      puts "结果: 存在关键问题（FAIL），请按 hint 修复后重试。"
+    elsif has_warn
+      puts "结果: 核心功能可用，部分可选依赖缺失（WARN），按 hint 安装可启用完整功能。"
+    else
+      puts "结果: 全部通过。"
+    end
+  end
+
+  exit(ok ? 0 : 1)
 end
 
 if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]

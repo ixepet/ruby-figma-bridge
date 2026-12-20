@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## v0.8.1 — Phase 2：配置多级查找 + doctor --json
+- **新增 `lib/figma_bridge/config.rb`**：多级配置查找（§4.3 契约）
+  - 查找顺序：`--config=PATH` → `ENV["FIGMA_BRIDGE_CONFIG"]` → `./.figma-bridge/mcp.toml`（项目级，从 cwd 向上查找）→ `~/.config/figma-bridge/mcp.toml`（用户级）→ `<project>/config/mcp.toml`（旧版兼容）→ gem 自带 `config/mcp.example.toml`（仅提示）
+  - `Config.find` 返回 `[path, source_symbol]`，`Config.load_with_source` 返回 `[cfg, path, source]`
+  - 未找到时给出含完整查找顺序的友好错误信息
+- **新增 `config/mcp.example.toml`**：gem 自带示例配置（不含真实 token）
+- **`figma.rb` 接入新查找**：`load_config` 无参时走多级查找；`connect` 命中 example 配置时打印警告；保留 `CONFIG_TOML/CONFIG_JSON` 常量向后兼容
+- **`figma-doctor.rb` 重写**（§4.4 契约）：
+  - `--json` 输出稳定结构 `{ok, checks:[{name,status,detail,hint}]}`
+  - 状态三态：`pass` / `warn`（缺可选依赖给 hint 不失败）/ `fail`（关键问题 exit 1）
+  - 新增检查项：rexml、node、playwright（缺失均 warn + 修复命令 hint）
+  - 打印当前命中的配置文件路径及来源（哪一级命中）
+  - `--ping=true` 增加 planKey 检查
+- **`args.rb` 行为变更**：裸 `--flag`（无 `=value`）现在解析为 `true`（此前为 `nil`），支持 `--json` 、`--ping` 等布尔开关的自然写法；`--key=value` 行为不变
+- **测试**：新增 `test_config_lookup.rb`（20 runs，覆盖六级查找优先级/加载/错误信息）；`test_args.rb` 新增裸 flag 用例；全量 **103 runs 全绿**（10 个测试文件）
+
 ## v0.8.0 — Phase 1：目录重构 + CLI 子命令分发（Gem 化第一步）
 - **目录重构**：`lib/*.rb` → `lib/figma_bridge/*.rb`（11 个文件移动），`lib/figma_bridge.rb` 为统一入口
 - **新增 `lib/figma_bridge/version.rb`**：`FigmaBridge::VERSION = "0.8.0"`

@@ -6,38 +6,45 @@
 require "json"
 require_relative "mcp_client"
 require_relative "figma_url"
-# 注意：figma.rb 与 mcp_client.rb/figma_url.rb 同在 lib/figma_bridge/ 目录，
+require_relative "config"
+# 注意：figma.rb 与 mcp_client.rb/figma_url.rb/config.rb 同在 lib/figma_bridge/ 目录，
 # require_relative 相对路径保持不变。
 
 module FigmaBridge
+  # 旧版常量（向后兼容）：指向项目根 config/ 目录
+  # 新代码应使用 Config.find 多级查找（见 lib/figma_bridge/config.rb）
   CONFIG_TOML = File.expand_path("../../config/mcp.toml", __dir__)
   CONFIG_JSON = File.expand_path("../../config/mcp.json", __dir__)
 
   # 优先 TOML（对齐 codex config.toml），缺失时兼容旧 JSON
+  # 行为：显式 path 时直接加载；否则走 Config 多级查找（Phase 2）
   def self.load_config(path = nil)
-    path ||= File.exist?(CONFIG_TOML) ? CONFIG_TOML : CONFIG_JSON
-    if path.end_with?(".toml")
-      begin
-        require "toml-rb"
-      rescue LoadError
-        raise McpError, "解析 TOML 配置需要 toml-rb（纯 Ruby gem）：gem install --user-install toml-rb"
-      end
-      TomlRB.load_file(path)
+    if path.nil? || path.empty?
+      cfg, _found_path, _source = Config.load_with_source(nil)
+      cfg
     else
-      JSON.parse(File.read(path))
+      Config.load(path)
     end
+  end
+
+  # 新接口：同时返回配置内容、命中的路径和来源（供 doctor 打印）
+  def self.load_config_with_source(path = nil)
+    Config.load_with_source(path)
   end
 
   # 兼容 TOML snake_case 与旧 JSON camelCase 键
   def self.cfg_get(h, *keys)
-    return nil unless h.is_a?(Hash)
-    keys.each { |k| return h[k] if h.key?(k) }
-    nil
+    Config.cfg_get(h, *keys)
   end
 
   # 建立连接：env_override 环境变量 > use_remote ? remote_url : url；token 取自 ENV[bearer_token_env_var]
   def self.connect(config_path = nil)
-    cfg = load_config(config_path)
+    cfg, found_path, source = Config.load_with_source(config_path)
+    # 如果命中的是 example 配置，给出警告（example 不应被自动使用）
+    if source == :example
+      warn "⚠️  警告：正在使用 gem 自带的示例配置（#{found_path}），这通常不是你的真实配置。"
+      warn "   请创建 ./.figma-bridge/mcp.toml 或 ~/.config/figma-bridge/mcp.toml，或通过 --config=PATH 指定。"
+    end
     servers = cfg["mcp_servers"] || cfg["mcpServers"] || {}
     srv = servers["figma"]
     raise McpError, "配置里缺少 [mcp_servers.figma]" unless srv.is_a?(Hash)
