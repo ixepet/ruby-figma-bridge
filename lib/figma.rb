@@ -61,7 +61,9 @@ module FigmaBridge
   end
 
   class Figma
-    # 会带 sessionId 的文件类工具（与官方文档一致）
+    # 会带 sessionId 的文件类工具（与官方文档一致）。
+    # 维护注意：Figma MCP 新增文件类工具时，需同步把工具名加入此列表，否则调用不会自动携带 sessionId。
+    # 可用 figma-doctor --ping 结合 tools/list 人工核对。
     SESSION_TOOLS = %w[
       get_design_context get_screenshot get_metadata get_variable_defs
       get_code_connect_map get_code_connect_suggestions send_code_connect_mappings
@@ -83,6 +85,7 @@ module FigmaBridge
 
     def ensure_session!
       return @session_id if @session_id
+      # 递归安全：create_session 不在 SESSION_TOOLS 内，call_raw 不会为它再调 ensure_session!
       result = call_raw("create_session", "fileKey" => @file_key, "description" => @description)
       data = McpClient.unwrap(result)
       sid = data["sessionId"] || data["uuid"] || data["id"] || data["session_id"] if data.is_a?(Hash)
@@ -202,8 +205,9 @@ module FigmaBridge
       call("save_file_version", "fileKey" => @file_key, "title" => title, "description" => description)
     end
 
+    # 与 raw/call 保持一致：返回 unwrap 后的结构化数据，避免外部调用拿到不同形状
     def whoami
-      @client.call_tool("whoami", {})
+      McpClient.unwrap(@client.call_tool("whoami", {}))
     end
 
     # ================= 以下是“账号级/文件级”的新能力封装 =================

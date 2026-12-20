@@ -13,8 +13,10 @@ class TestPixelDiff < Minitest::Test
     sys("vips", "black", File.join(@dir, "a.png"), "100", "100")
     FileUtils.cp(File.join(@dir, "a.png"), File.join(@dir, "b.png")) # 完全一致
     sys("vips", "invert", File.join(@dir, "a.png"), File.join(@dir, "c.png")) # 全白，逐像素相反
-    # 尺寸不同的渲染图 50x100（验证自动缩放对齐）
+    # 尺寸不同的渲染图 50x100（验证自动缩放对齐：缩放后 100x200 高于设计图，走 crop 分支）
     sys("vips", "black", File.join(@dir, "small.png"), "50", "100")
+    # 宽扁渲染图 200x50（缩放后 100x25 低于设计图，走 embed 补齐分支）
+    sys("vips", "black", File.join(@dir, "wide.png"), "200", "50")
   end
 
   def teardown
@@ -46,6 +48,22 @@ class TestPixelDiff < Minitest::Test
     assert_raises(FigmaBridge::DiffError) do
       FigmaBridge::PixelDiff.compare(design: File.join(@dir, "nope.png"), render: File.join(@dir, "b.png"))
     end
+  end
+
+  def test_embed_branch_when_render_shorter_than_design
+    # wide.png 200x50 → 按设计宽度 100 缩放 → 100x25，低于设计 100x100，需 embed 补齐
+    r = FigmaBridge::PixelDiff.compare(design: File.join(@dir, "a.png"), render: File.join(@dir, "wide.png"),
+                                       out: File.join(@dir, "diff4.png"))
+    assert r[:resized]
+    assert_equal 0.0, r[:mismatch_pct], "纯黑补齐后仍应与纯黑设计图一致"
+  end
+
+  def test_result_includes_threshold_and_sample_count
+    r = FigmaBridge::PixelDiff.compare(design: File.join(@dir, "a.png"), render: File.join(@dir, "b.png"),
+                                       out: File.join(@dir, "diff5.png"), threshold: 8)
+    assert_equal 8, r[:threshold]
+    assert_equal 100 * 100, r[:sample_count]
+    assert_equal 0, r[:mismatch_pixels]
   end
 
   private

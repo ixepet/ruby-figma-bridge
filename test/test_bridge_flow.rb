@@ -48,4 +48,36 @@ class TestBridgeFlow < Minitest::Test
     assert FigmaBridge::FIDELITY_CHECKLIST.length >= 10
     assert FigmaBridge::FIDELITY_CHECKLIST.any? { |s| s.include?("截图") }
   end
+
+  def test_sparse_response_detection_is_explicit
+    assert FigmaBridge.sparse_response?({ "sparse" => true })
+    assert FigmaBridge.sparse_response?({ "meta" => { "sparse" => true } })
+    assert FigmaBridge.sparse_response?({ "isSparse" => true })
+    refute FigmaBridge.sparse_response?({ "note" => "this design is sparse in detail" }), "文本里出现 sparse 不应误触发"
+    refute FigmaBridge.sparse_response?({ "sparse" => false })
+    refute FigmaBridge.sparse_response?("sparse string response")
+    refute FigmaBridge.sparse_response?(nil)
+  end
+
+  def test_metadata_child_ids_uses_layer_lint_parser
+    xml = <<~XML
+      <canvas id="0:1" name="页面" x="0" y="0" width="0" height="0">
+        <frame id="1:1" name="屏幕" x="0" y="0" width="402" height="874">
+          <text id="1:2" name="nav/标题" x="1" y="2" width="3" height="4" />
+          <frame id="1:3" name="卡片" x="0" y="0" width="10" height="10">
+            <text id="1:4" name="宠物名" x="0" y="0" width="5" height="5" />
+          </frame>
+        </frame>
+      </canvas>IMPORTANT: 尾部说明文本含有 id="9:9" 不应被提取
+    XML
+    ids = FigmaBridge.metadata_child_ids(xml, "0:1")
+    assert_equal %w[1:1 1:2 1:3 1:4], ids.sort
+    refute_includes ids, "9:9", "尾部说明文本里的 id 不应被正则误提取"
+  end
+
+  def test_js_kit_hex_supports_three_digit
+    kit = FigmaBridge::JS_KIT
+    assert_includes kit, "s.length === 3", "JS_KIT hex 应支持 3 位色值展开"
+    assert_includes kit, "console.warn", "JS_KIT shadow 失败应告警而非静默"
+  end
 end

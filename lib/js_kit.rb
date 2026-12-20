@@ -7,7 +7,12 @@ module FigmaBridge
     // ===== figma-bridge JS_KIT（use_figma 内全局可用）=====
     const FB = {
       NL: String.fromCharCode(10), // 多行文字别用 "\n"，外层模板会提前转义（debug log 失败3）
-      hex(h) { return { r: parseInt(h.slice(1, 3), 16) / 255, g: parseInt(h.slice(3, 5), 16) / 255, b: parseInt(h.slice(5, 7), 16) / 255 }; },
+      // 仅支持 #RGB / #RRGGBB（不含 alpha）；3 位自动展开为 6 位
+      hex(h) {
+        let s = h.replace("#", "");
+        if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+        return { r: parseInt(s.slice(0, 2), 16) / 255, g: parseInt(s.slice(2, 4), 16) / 255, b: parseInt(s.slice(4, 6), 16) / 255 };
+      },
       _fonts: null,
       async fonts() { if (!FB._fonts) FB._fonts = await figma.listAvailableFontsAsync(); return FB._fonts; },
       // 绝不猜测不存在的字体 family（debug log 失败1：Source Han Sans CN 未安装会直接抛错）
@@ -42,8 +47,12 @@ module FigmaBridge
         if (strokeHex) { n.strokes = [{ type: "SOLID", color: FB.hex(strokeHex) }]; n.strokeWeight = 1; }
         return n;
       },
-      //坑（v4）：本环境 effects 校验要求每项带 blendMode，缺它会整段抛错（外面再包 try/catch 就静默失败、阴影没加上还查不出原因）
-      shadow(n, a, y, r) { try { n.effects = [{ type: "DROP_SHADOW", color: { r: 0, g: 0, b: 0, a: a === undefined ? 0.08 : a }, offset: { x: 0, y: y === undefined ? 2 : y }, radius: r === undefined ? 10 : r, spread: 0, visible: true, blendMode: "NORMAL" }]; } catch (e) {} },
+      //坑（v4）：本环境 effects 校验要求每项带 blendMode，缺它会整段抛错。
+      // catch 内 console.warn，不静默吞掉——静默失败会让«阴影没加上»难以排查（v4 血泪教训）
+      shadow(n, a, y, r) {
+        try { n.effects = [{ type: "DROP_SHADOW", color: { r: 0, g: 0, b: 0, a: a === undefined ? 0.08 : a }, offset: { x: 0, y: y === undefined ? 2 : y }, radius: r === undefined ? 10 : r, spread: 0, visible: true, blendMode: "NORMAL" }]; }
+        catch (e) { try { console.warn("FB.shadow 设置失败: " + e.message); } catch (e2) {} }
+      },
       // 跨页面克隆并挂载：clone 后 appendChild 移动到目标父节点，再设相对坐标（v4 验证可用；整帧 clone 可直接当弹窗背景页）
       async cloneInto(id, parent, x, y, name) {
         const n = await FB.cloneOf(id);
@@ -56,6 +65,7 @@ module FigmaBridge
       byName(parent, name) { return parent.children.find(c => c.name === name) || null; },
       byNameAll(parent, frag) { return parent.children.filter(c => c.name.indexOf(frag) >= 0); },
       // 颜色绑定到变量：paint.boundVariables 才是本环境可用的姿势（setBoundVariableForPaint 会报 field 校验错）
+      // 范围说明：仅绑定 fills[0] 且要求 SOLID 填充；多 fill、stroke 绑定暂不支持
       async bindPaint(node, frag) {
         const vars = await figma.variables.getLocalVariablesAsync();
         const v = vars.find(v => v.name.toLowerCase().indexOf(frag.toLowerCase()) >= 0);

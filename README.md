@@ -151,9 +151,9 @@ ruby bin/figma figma-diff --design=design.png --render=render.png --out=diff.png
 # 或一次性多断点验收，生成 markdown 报告：
 ruby bin/figma figma-verify "..." --node_ids="1-2,5-6" --renders="desktop.png,mobile.png" --out=verify-report.md
 # 按报告和热力图修复后重跑，直到不一致像素占比趋近 0
-ruby bin/figma figma-write "..." --code_file=fix.js --with_kit=1 --description="修复"  # 改图（注入 JS_KIT）
+ruby bin/figma figma-write "..." --code_file=fix.js --with_kit=1 --description="修复" --confirm=true  # 改图（注入 JS_KIT）；写操作有确认门禁，必须显式 --confirm=true
 ruby bin/figma figma-version "..." --title="v2" --description="..."                # 存档
-ruby bin/figma figma-doctor --ping=true                                          # 环境自检
+ruby bin/figma figma-doctor --ping=true                                          # 环境自检（含 vips/vipsheader/配置/MCP 握手）
 ```
 **2.6 图层组织体检**（`docs/layer-organization.md` 规范的可执行化，v0.5 新增）：
 ```bash
@@ -174,8 +174,14 @@ ruby bin/figma figma-sync "...?node-id=809-2" --deep=true --out=sync.md  # 轮�
 **3. 测试**：
 ```bash
 ./run_tests.sh    # 9 个测试文件依次运行
-# 67 runs, 全部 0 failures（含 TOML 配置、vips 像素 diff、脚本完整性、mock MCP 端到端、图层组织体检 R1-R8、会话快照差异引擎）
+# 81 runs, 全部 0 failures（含 TOML 配置、vips 像素 diff、脚本完整性、mock MCP 端到端含 HTTP 错误码、
+# 图层组织体检 R1-R8、会话快照差异引擎、brief sparse 判定）
 ```
+
+**维护注意**：
+- `lib/figma.rb` 的 `SESSION_TOOLS` 是硬编码列表——Figma MCP 新增文件类工具时需同步更新，否则调用不会自动携带 sessionId；
+- `figma-write` 有写操作确认门禁：必须显式 `--confirm=true` 才执行（v0.6 安全模型），代表用户已确认本次写操作；
+- `lib/mcp_client.rb` 的协议版本默认 `2025-06-18`，可用环境变量 `MCP_PROTOCOL_VERSION` 覆盖；SSE 响应当前按«单个 JSON-RPC 响应»处理（见代码注释）。
 
 ## 五、Figma 开放能力全景与"巧妙利用"（v0.2 新增）
 

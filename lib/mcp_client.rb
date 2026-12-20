@@ -14,7 +14,9 @@ module FigmaBridge
   class McpError < StandardError; end
 
   class McpClient
-    PROTOCOL_VERSION = "2025-06-18"
+    # MCP 协议版本：默认 2025-06-18，可用环境变量 MCP_PROTOCOL_VERSION 覆盖
+    # （server 升级协议后握手失败时无需改代码）
+    PROTOCOL_VERSION = ENV["MCP_PROTOCOL_VERSION"] || "2025-06-18"
 
     attr_reader :session_id, :server_info
 
@@ -77,10 +79,14 @@ module FigmaBridge
 
     def notify(method)
       body = JSON.generate({ "jsonrpc" => "2.0", "method" => method })
-      post(body) # 服务器对通知返回 202，无内容
+      res = post(body) # 服务器对通知应返回 202，无内容
+      code = res.code.to_i
+      warn "MCP notify #{method} 返回 HTTP #{code}（期望 2xx）：#{res.body.to_s[0, 200]}" unless code >= 200 && code < 300
       nil
     end
 
+    # 注意：每次 post 新建 Net::HTTP 连接，不复用。CLI 单次命令调用次数少时没问题；
+    # 如需批量高频调用（如 brief 串行补拉），可改为复用连接——当前 @next_id 非原子，暂不支持多线程并发。
     def post(body)
       http = Net::HTTP.new(@uri.host, @uri.port)
       http.use_ssl = (@uri.scheme == "https")
@@ -97,9 +103,17 @@ module FigmaBridge
       res
     end
 
-    # 兼容两种响应：application/json 直接解析；text/event-stream 取 data: 行的 JSON
+    # 兼容两种响应：application/json 直接解析；text/event-stream 取 data: 行的 JSON。
+    # 非 2xx 一律先抛带状态码的 McpError（body 前 500 字符），避免 JSON::ParserError 淹没真实错误。
+    # SSE 说明：当前按«单个 JSON-RPC 响应»处理——取第一个可解析的 data: 行。
+    # 若 server 在单次响应里发多事件、或 data: 多行拼接同一个 JSON，此处会漏；
+    # 遇到这类 server 再改为«按空行切事件、事件内合并 data: 行»。
     def parse_response(res)
+      code = res.code.to_i
       body = res.body.to_s
+      unless code >= 200 && code < 300
+        raise McpError, "HTTP #{code} #{res.message}：#{body[0, 500]}"
+      end
       return {} if body.empty?
       ct = res["content-type"].to_s
       if ct.include?("text/event-stream")
@@ -114,7 +128,11 @@ module FigmaBridge
         end
         raise McpError, "SSE 响应中没有合法 JSON: #{body[0, 500]}"
       end
-      JSON.parse(body)
+      begin
+        JSON.parse(body)
+      rescue JSON::ParserError => e
+        raise McpError, "响应体不是合法 JSON（HTTP #{code}）：#{e.message}；body 前 500 字符：#{body[0, 500]}"
+      end
     end
   end
 end

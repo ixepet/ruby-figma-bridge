@@ -1,5 +1,5 @@
 # lib/session_diff.rb
-# 会话快照差异引擎 —— 比较«上一轮结束时的快照»与«当前状态»، 输出人类修改报告。
+# 会话快照差异引擎 —— 比较«上一轮结束时的快照»与«当前状态»， 输出人类修改报告。
 # 配合 scripts/figma-snapshot.rb（轮末存快照）与 scripts/figma-sync.rb（轮初对照）使用。
 # 安全模型（用户确认）：用户手动修改拥有最高优先级，AI 永不覆盖；
 # 检测到«把我的设计修改应用到所有相关页面»类请求时强制先出报告；
@@ -101,6 +101,7 @@ module FigmaBridge
 
       # 按 (name, type) 配对 removed/added，识别整帧重建（重 clone）。
       # 返回 [pairs, consumed_old_ids, consumed_new_ids]：配对成功的节点连同其整棵子树一起消费。
+      # 先按 [name, type] 建索引，配对从 O(n*m) 降为 O(n+m)。
       def pair_rebuilt(removed, added)
         pairs = []
         consumed_old = {}
@@ -109,11 +110,13 @@ module FigmaBridge
           consumed[node.id] = true
           node.children.each { |c| mark_subtree.call(c, consumed) }
         end
+        # 建索引：[name, type] => [candidate nodes]（保持 added 的文档顺序）
+        index = Hash.new { |h, k| h[k] = [] }
+        added.each { |nn| index[[nn.name, nn.type]] << nn }
         removed.each do |on|
           next if consumed_old[on.id]
-          match = added.find do |nn|
-            !consumed_new[nn.id] && nn.name == on.name && nn.type == on.type
-          end
+          candidates = index[[on.name, on.type]]
+          match = candidates.find { |nn| !consumed_new[nn.id] }
           next unless match
           old_sig = subtree_signature(on)
           new_sig = subtree_signature(match)

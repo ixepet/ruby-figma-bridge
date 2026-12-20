@@ -87,6 +87,8 @@ Figma 中 children 数组顺序即渲染顺序，后挂载的在上层：
 4. 遮罩/toast/遮盖块是否位于结构树最上层；
 5. 弹窗页背景是否为列表页的整帧 clone（而非手工重绘，避免漂移）。
 
+命名识别说明（v0.7）：lint 规则同时识别中英文命名——遮罩/mask/dim/overlay、toast、背景/bg/background、弹窗/modal；分区前缀 `NN_` 无语言要求。其余自定义命名不保证被 R4/R5/R6 识别，建议沿用上述别名。
+
 ## 9. 规范清理轮标准闭环（v5 验证有效）
 
 1. `figma-lint` 出体检报告，锁定 warn/error 清单；

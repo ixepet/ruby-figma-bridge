@@ -39,12 +39,19 @@ module FigmaBridge
 
     # 读取图片尺寸/波段数：用 vipsheader 二进制（vips 8.x 的 CLI 没有 header action）
     # 输出形如 "/tmp/t.png: 100x100 uchar, 1 band, b-w, pngload"
-    def dims(path)
-      bin = ["vipsheader", "/opt/homebrew/bin/vipsheader"].find do |b|
-        system(b, "--version", out: File::NULL, err: File::NULL) ||
-          system(b, path, out: File::NULL, err: File::NULL)
+    def vipsheader_bin
+      @vipsheader_bin ||= begin
+        bin = ["vipsheader", "/opt/homebrew/bin/vipsheader"].find do |b|
+          system(b, "--version", out: File::NULL, err: File::NULL) ||
+            system(b, __FILE__, out: File::NULL, err: File::NULL) # 用任意存在文件探测可执行性
+        end
+        raise DiffError, "找不到 vipsheader（libvips 不完整）" unless bin
+        bin
       end
-      raise DiffError, "找不到 vipsheader（libvips 不完整）" unless bin
+    end
+
+    def dims(path)
+      bin = vipsheader_bin
       out = `#{bin.shellescape} #{path.shellescape} 2>&1`
       raise DiffError, "vipsheader 失败: #{out}" unless $?.success?
       m = /(\d+)x(\d+)/.match(out)
@@ -82,16 +89,26 @@ module FigmaBridge
         normalize_rgb(design, d3)
         normalize_rgb(render, r3)
 
-        # 渲染图缩放到设计图宽度，再 embed/crop 到完全一致的画布
+        # 渲染图缩放到设计图宽度，再对齐到完全一致的画布。
+        # 边界安全：先 crop 到 min(源, 设计) 尺寸（源图绝不大于画布），再 embed 补齐——
+        # 这样 embed 的目标画布永远 >= 源图，不会出现「embed 目标小于源图」的报错/裁切歧义。
         r_same = File.join(tmp, "r_same.png")
         if rd[:width] != dd[:width] || rd[:height] != dd[:height]
           scale = dd[:width].to_f / rd[:width]
           sh("resize", r3, r_same, scale.to_s, "--kernel", "lanczos3")
           rsd = dims(r_same)
+          crop_w = [rsd[:width], dd[:width]].min
+          crop_h = [rsd[:height], dd[:height]].min
+          if rsd[:width] != crop_w || rsd[:height] != crop_h
+            cropped = File.join(tmp, "r_crop.png")
+            sh("crop", r_same, cropped, "0", "0", crop_w.to_s, crop_h.to_s)
+            r_same = cropped
+            rsd = dims(r_same)
+          end
           if rsd[:width] != dd[:width] || rsd[:height] != dd[:height]
             embedded = File.join(tmp, "r_emb.png")
             sh("embed", r_same, embedded, "0", "0", dd[:width].to_s, dd[:height].to_s)
-            sh("crop", embedded, r_same, "0", "0", dd[:width].to_s, dd[:height].to_s)
+            r_same = embedded
           end
         else
           FileUtils.cp(r3, r_same)
@@ -116,6 +133,7 @@ module FigmaBridge
         sh("relational_const", gray, mask, "more", threshold.to_s)
         mask_mean = sh("avg", mask).to_f
         mismatch_pct = mask_mean / 255.0 * 100.0
+        sample_count = dd[:width] * dd[:height] # 有效样本数（设计画布像素数），便于跨轮次对比
 
         # 热力图：把灰度差放大，差异越大越亮
         vis = File.join(tmp, "vis.v")
@@ -127,9 +145,11 @@ module FigmaBridge
 
         {
           mismatch_pct: mismatch_pct.round(3),
+          mismatch_pixels: (mismatch_pct / 100.0 * sample_count).round,
           mean: mean.round(3),
           max: max.round(1),
           threshold: threshold,
+          sample_count: sample_count,
           design_size: { width: dd[:width], height: dd[:height] },
           render_size: { width: rd[:width], height: rd[:height] },
           resized: rd[:width] != dd[:width] || rd[:height] != dd[:height],

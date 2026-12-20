@@ -60,6 +60,12 @@ class MockMcpServer
         data = JSON.generate({ "jsonrpc" => "2.0", "id" => req["id"],
                                "result" => { "content" => [{ "type" => "text", "text" => "{\"ok\":true}" }] } })
         respond(sock, 200, "text/event-stream", "event: message\ndata: #{data}\n\n")
+      elsif name == "unauthorized_tool"
+        respond(sock, 401, "text/plain", "Unauthorized: bad token")
+      elsif name == "server_error_tool"
+        respond(sock, 500, "text/html", "<html><body>Internal Server Error</body></html>")
+      elsif name == "bad_json_tool"
+        respond(sock, 200, "application/json", "this is not json")
       else
         text = JSON.generate({ "echo" => req["params"]["arguments"],
                                "session_seen" => headers["mcp-session-id"] })
@@ -80,7 +86,7 @@ class MockMcpServer
   end
 
   def respond(sock, code, content_type, body, extra = {})
-    reason = { 200 => "OK", 202 => "Accepted" }[code] || "OK"
+    reason = { 200 => "OK", 202 => "Accepted", 401 => "Unauthorized", 500 => "Internal Server Error" }[code] || "OK"
     sock.write "HTTP/1.1 #{code} #{reason}\r\n"
     sock.write "Content-Type: #{content_type}\r\n"
     sock.write "Content-Length: #{body.bytesize}\r\n"
@@ -133,5 +139,40 @@ class TestMcpClient < Minitest::Test
   def test_error_raises_mcp_error
     @client.connect!
     assert_raises(FigmaBridge::McpError) { @client.send(:rpc, "no/such_method", {}) }
+  end
+
+  def test_http_401_non_json_raises_mcp_error_with_status
+    @client.connect!
+    err = assert_raises(FigmaBridge::McpError) { @client.call_tool("unauthorized_tool", {}) }
+    assert_includes err.message, "401"
+    assert_includes err.message, "Unauthorized"
+    refute_includes err.message, "JSON::ParserError"
+  end
+
+  def test_http_500_html_body_raises_mcp_error_with_status
+    @client.connect!
+    err = assert_raises(FigmaBridge::McpError) { @client.call_tool("server_error_tool", {}) }
+    assert_includes err.message, "500"
+    assert_includes err.message, "Internal Server Error"
+  end
+
+  def test_200_with_invalid_json_raises_friendly_mcp_error
+    @client.connect!
+    err = assert_raises(FigmaBridge::McpError) { @client.call_tool("bad_json_tool", {}) }
+    assert_includes err.message, "不是合法 JSON"
+  end
+
+  def test_protocol_version_env_override
+    begin
+      ENV["MCP_PROTOCOL_VERSION"] = "2099-01-01"
+      # PROTOCOL_VERSION 在类加载时读取环境变量，需重新加载类常量验证：
+      # 直接验证常量读取逻辑（load 会重新执行类定义）
+      load File.expand_path("../lib/mcp_client.rb", __dir__)
+      assert_equal "2099-01-01", FigmaBridge::McpClient::PROTOCOL_VERSION
+    ensure
+      ENV.delete("MCP_PROTOCOL_VERSION")
+      load File.expand_path("../lib/mcp_client.rb", __dir__)
+    end
+    assert_equal "2025-06-18", FigmaBridge::McpClient::PROTOCOL_VERSION
   end
 end

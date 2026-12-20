@@ -54,10 +54,11 @@ module FigmaBridge
     Issue = Struct.new(:rule, :severity, :node_id, :node_name, :path, :message)
 
     DEFAULT_NAME = /\A(?:Rectangle|Group|Frame|Ellipse|Vector|Star|Line|Polygon|Text|Image|Component|Instance|Section|Boolean)[\s_\-]*\d*\z/i
-    OVERLAY_NAME = /遮罩|toast|遮盖|浮层/i
-    BG_ZONE_NAME = /\A(?:\d{2}_背景|背景)/
+    # 中英文命名都识别（规范文档见 docs/layer-organization.md）：遮罩/mask/dim/overlay、toast、遮盖、浮层
+    OVERLAY_NAME = /遮罩|mask|dim|overlay|toast|遮盖|浮层/i
+    BG_ZONE_NAME = /\A(?:\d{2}_(?:背景|bg|background)|背景|bg|background)/i
     ZONE_PREFIX = /\A(\d{2})_/
-    MODAL_OVERLAY_EXEMPT = /\A(?:\d{2}_背景|背景|遮罩|弹窗|toast)/
+    MODAL_OVERLAY_EXEMPT = /\A(?:\d{2}_(?:背景|bg|background)|背景|bg|background|遮罩|mask|dim|弹窗|modal|toast)/i
     RULE_NAMES = {
       "R1" => "zone-prefix（分区数字前缀）",
       "R2" => "prefix-order（前缀与 z 序一致）",
@@ -70,12 +71,17 @@ module FigmaBridge
     }.freeze
 
     class << self
-      # 裁出纯 XML：get_metadata 尾部可能附带说明文本
+      # 裁出纯 XML：get_metadata 尾部可能附带说明文本。
+      # 兜底：优先找 <canvas / <?xml / <frame 等真正的标签起点，避免前缀说明文本里的 <（如 URL）被误当作起点。
       def extract_xml(str)
         s = str.to_s.strip
-        start = s.index("<")
+        start = s.index(/<(?:canvas|frame|section|component|instance|board|\?xml)/) || s.index("<")
         return nil unless start
         s = s[start..-1]
+        # 跳过 <?xml ...?> 声明，找到真正的根元素
+        if s.start_with?("<?xml") && ( decl_end = s.index("?>") )
+          s = s[(decl_end + 2)..-1].to_s.lstrip
+        end
         root = s[/\A<([A-Za-z][\w-]*)/, 1]
         return nil unless root
         close = s.rindex("</#{root}>")
@@ -206,13 +212,19 @@ module FigmaBridge
         end
       end
 
-      # R2：数字前缀需与 children 顺序（z 序）一致
+      # R2：数字前缀需与 children 顺序（z 序）一致，且同一前缀不允许重复出现
       def check_prefix_order(container, issues)
         last = nil
+        seen = {}
         container.children.each do |c|
           m = ZONE_PREFIX.match(c.name.to_s)
           next unless m
           num = m[1].to_i
+          if seen[num]
+            add_issue(issues, "R2", "warn", c, "分区前缀 #{m[1]} 重复出现（先见于「#{seen[num]}」），同级分区前缀应唯一")
+          else
+            seen[num] = c.name
+          end
           if last && num < last[:num]
             add_issue(issues, "R2", "warn", c, "分区前缀 #{m[1]} 排在 #{last[:num]} 之后，前缀与 z 序不一致")
           end
@@ -220,10 +232,10 @@ module FigmaBridge
         end
       end
 
-      # R4：名含「弹窗」的帧必须有「背景…」子帧
+      # R4：名含「弹窗」/modal 的屏幕级帧必须有「背景…」/background 子帧
       def check_modal_bg(container, issues)
-        return unless container.name.to_s.include?("弹窗")
-        has_bg = container.children.any? { |c| c.type == "frame" && c.name.to_s =~ /\A背景/ }
+        return unless container.name.to_s =~ /弹窗|modal/i
+        has_bg = container.children.any? { |c| c.type == "frame" && c.name.to_s =~ /\A(?:背景|bg|background)/i }
         return if has_bg
         add_issue(issues, "R4", "warn", container, "弹窗页缺少「背景…」子帧（规范：整帧 clone 列表页当背景，避免手绘漂移）")
       end

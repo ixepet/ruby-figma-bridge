@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## v0.7.0 — 代码审查整改（mcp_client/figma/brief/layer_lint/pixel_diff/session_diff/js_kit/doctor/write）
+- **mcp_client.rb**：HTTP 非 2xx 先抛带状态码+body 前 500 字符的 McpError（不再抛 JSON::ParserError 淹没真实错误）；200 但 body 非 JSON 也抛友好 McpError；notify 检查 2xx 否则 warn；PROTOCOL_VERSION 支持 `MCP_PROTOCOL_VERSION` 环境变量覆盖；SSE 单响应假设与连接不复用均写明注释
+- **figma.rb**：`whoami` 统一 unwrap（与 raw/call 返回形状一致）；SESSION_TOOLS 增加维护注释；ensure_session! 递归安全注释（poll_video 的 tries/interval 本已可配置，无需改动）
+- **brief.rb**：sparse 判定改为显式字段检查（`sparse_response?`，文本命中不再误触发）；metadata 子节点 ID 复用 LayerLint 解析（`metadata_child_ids`，尾部说明文本不再干扰）；sparse 补拉增加进度输出；截图支持 `screenshot_out` 在 lib 层落地 PNG、brief 只存路径/尺寸元数据（figma-brief 脚本同步 simplification）
+- **layer_lint.rb**：R2 增加同前缀重复 warn；R4/R5/R6 增加英文命名识别（mask/dim/overlay/bg/background/modal）；extract_xml 增加标签起点兜底与 <?xml?> 声明跳过
+- **pixel_diff.rb**：对齐逻辑改为«先 crop 到 min 尺寸再 embed»（embed 画布永远 >= 源图，消除边界报错歧义）；结果增加 `sample_count` 与 `mismatch_pixels`；vipsheader 抽象为 `vipsheader_bin` 供 doctor 复用
+- **session_diff.rb**：pair_rebuilt 按 [name,type] 建索引，配对 O(n*m) → O(n+m)
+- **js_kit.rb**：hex 支持 3 位色值展开并注明仅支持 #RGB/#RRGGBB；shadow 的 catch 改为 console.warn（不再静默吞错）；bindPaint 注明仅支持 fills[0] SOLID
+- **figma-doctor**：新增 vipsheader 检查项（失败附安装命令）
+- **figma-write**：新增写操作确认门禁——必须显式 `--confirm=true` 才执行（v0.6 安全模型落到代码层）
+- 测试新增 8 个用例（HTTP 401/500/坏 JSON、协议版本 env 覆盖、R2 重复前缀、英文命名、extract_xml 兜底、pixel_diff embed 分支与样本数字段、sparse 判定、metadata_child_ids、JS_KIT hex），全量 **81 runs 全绿**
+- 顺手修复 4 处此前混入的阿拉伯字符（mcp_client/session_diff/figma-sync 注释），并建立广谱外语字符扫描习惯
+
 ## v0.6.0 — 会话快照与同步（figma-snapshot / figma-sync，人机协作安全模型）
 - 新增 `lib/session_diff.rb`：快照差异引擎——按节点 ID 匹配比较 name/type/x/y/w/h/hidden（浮点容差 0.01）；未匹配节点按 (名称,类型) 配对识别«重建/重克隆»（配对后整棵子树一并消费，避免父子重复报告；子树签名多重集比较判定结构是否一致）
 - 新增 `scripts/figma-snapshot.rb`：轮末快照，存 metadata XML + snapshot.json（时间戳/git commit/节点统计）到 `docs/snapshots/<nodeId>/<ts>/`，支持离线 `--file` 模式与可选截图

@@ -26,7 +26,13 @@ def main
     ok.call("toml-rb 可加载", false, "gem install --user-install toml-rb")
   end
   ok.call("vips CLI 可用（像素 diff）", FigmaBridge::PixelDiff.vips_available?,
-          FigmaBridge::PixelDiff.vips_available? ? FigmaBridge::PixelDiff.vips_bin : "未找到 vips/vipsheader")
+          FigmaBridge::PixelDiff.vips_available? ? FigmaBridge::PixelDiff.vips_bin : "未找到 vips，安装 libvips（如 brew install vips）")
+  begin
+    bin = FigmaBridge::PixelDiff.vipsheader_bin
+    ok.call("vipsheader 可用（尺寸探测）", true, bin)
+  rescue FigmaBridge::DiffError => e
+    ok.call("vipsheader 可用（尺寸探测）", false, "#{e.message}；安装完整 libvips（如 brew install vips）")
+  end
   begin
     cfg = FigmaBridge.load_config
     srv = (cfg["mcp_servers"] || cfg["mcpServers"])["figma"]

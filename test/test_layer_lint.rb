@@ -207,6 +207,60 @@ class TestLayerLint < Minitest::Test
     assert_raises(ArgumentError) { Lint.lint_metadata("不是 XML 的内容") }
   end
 
+  def test_r2_duplicate_prefix_warns
+    xml = <<~XML
+      <frame id="d:1" name="屏幕" x="0" y="0" width="402" height="874">
+        <frame id="d:2" name="02_内容/甲" x="0" y="0" width="100" height="100" />
+        <frame id="d:3" name="02_内容/乙" x="0" y="100" width="100" height="100" />
+        <frame id="d:4" name="03_底栏/丙" x="0" y="200" width="100" height="100" />
+      </frame>
+    XML
+    report = Lint.lint_metadata(xml)
+    dups = issues_of(report, "R2", "warn").select { |i| i.message.include?("重复") }
+    assert_equal 1, dups.length, "02 前缀重复应告警一次"
+    assert_includes dups[0].message, "02_内容/甲"
+  end
+
+  def test_english_overlay_and_modal_names_recognized
+    xml = <<~XML
+      <frame id="e:1" name="Modal-Confirm" x="0" y="0" width="402" height="874">
+        <frame id="e:2" name="background/list" x="0" y="0" width="402" height="874" />
+        <rounded-rectangle id="e:3" name="mask/50%" x="0" y="0" width="402" height="874" />
+        <frame id="e:4" name="modal-card" x="41" y="331" width="320" height="212" />
+        <rounded-rectangle id="e:5" name="toast/msg" x="126" y="184" width="150" height="36" />
+        <text id="e:6" name="toast/msg-text" x="126" y="184" width="100" height="36" />
+      </frame>
+    XML
+    report = Lint.lint_metadata(xml)
+    assert_empty issues_of(report, "R4"), "英文 modal 命名+background 子帧应通过 R4"
+    assert_empty issues_of(report, "R5"), "英文 mask/toast 命名应被 R5 识别且 z 序正确"
+    assert_empty issues_of(report, "R6"), "英文 toast应在最后两位"
+  end
+
+  def test_english_overlay_zorder_violation_detected
+    xml = <<~XML
+      <frame id="f:1" name="屏幕" x="0" y="0" width="402" height="874">
+        <rounded-rectangle id="f:2" name="mask/50%" x="0" y="0" width="402" height="874" />
+        <frame id="f:3" name="background/late" x="0" y="0" width="402" height="874" />
+      </frame>
+    XML
+    report = Lint.lint_metadata(xml)
+    assert_equal 1, issues_of(report, "R5", "error").length, "英文 mask 后出现 background 应报 error"
+  end
+
+  def test_extract_xml_with_prefix_text_containing_lt
+    xml = Lint.extract_xml('说明：见 <https://example.com/a?b=<c> 然后 <canvas id="1:1" name="页面"><text id="1:2" name="t" /></canvas>尾部说明')
+    assert xml.start_with?("<canvas"), "应跳过说明文本中的 <，从 <canvas 开始"
+    assert xml.end_with?("</canvas>")
+  end
+
+  def test_extract_xml_with_xml_declaration
+    xml = Lint.extract_xml('<?xml version="1.0"?><canvas id="1:1" name="页面"><text id="1:2" name="t" /></canvas>尾部')
+    assert xml.start_with?("<canvas"), "应跳过 <?xml?> 声明"
+    root = Lint.parse_tree(xml)
+    assert_equal "页面", root.name
+  end
+
   def test_long_names_are_truncated_in_report
     long_name = "很长的备注文本" * 20
     xml = <<~XML

@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 # @command figma-sync
-# @desc 轮初对照：比较«上一轮快照»与«当前状态»، 输出«人类修改报告»（新增/删除/修改/重建）。
+# @desc 轮初对照：比较«上一轮快照»与«当前状态»， 输出«人类修改报告»（新增/删除/修改/重建）。
 #       --deep=true 开启深思考开关：报告附加«意图分析提示块»，提示 AI 逐条判断修改意图并列出铺展候选。
 #       安全协议（强制输出在报告末尾）：检测到«应用到所有相关页面»类请求时先出报告请用户判断；
 #       铺展前必须询问«新建 frame（默认）还是覆盖原图»；未经确认禁止写操作；用户手动修改永不覆盖。
@@ -97,7 +97,7 @@ def main
   s = result.stats
   changes = s[:added] + s[:removed] + s[:modified] + s[:rebuilt]
   if changes > 0
-    warn "figma-sync: 检测到 #{changes} 处变化 —— 若用户请求«应用到所有相关页面»، 必须先展示本报告并询问«新建 frame 还是覆盖原图»"
+    warn "figma-sync: 检测到 #{changes} 处变化 —— 若用户请求«应用到所有相关页面»， 必须先展示本报告并询问«新建 frame 还是覆盖原图»"
   end
 end
 
