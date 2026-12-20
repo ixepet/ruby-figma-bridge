@@ -1,9 +1,60 @@
-# figma-bridge —— 本地 Ruby 版 Figma 操作脚本套件
+# figma-bridge —— Figma MCP Ruby 桥接工具
 
 > 目标：参考 Claude Code / Codex 操作 Figma 的逻辑与调用方式，在本地用 Ruby 固化成一套可复用脚本，
 > 补齐 Figma MCP 在本地 CLI 化、流程固化与还原度验收上的差距。
 >
 > 项目位置：`/Volumes/Lenovo 1To/DevWorkspace/Documents/figma-bridge/`（以后都在这个目录下操作）
+
+## 安装
+
+### 从 RubyGems 安装（发布后）
+
+```bash
+gem install figma-bridge
+figma-bridge doctor
+```
+
+### 从源码安装
+
+```bash
+git clone https://github.com/ixepet/figma-bridge.git
+cd figma-bridge
+gem build figma-bridge.gemspec
+gem install --local ./figma-bridge-*.gem
+```
+
+### 从源码直接运行（免安装）
+
+```bash
+./bin/figma-bridge doctor
+./bin/figma-bridge list
+```
+
+### 安装 Skill 到 Agent 目录
+
+```bash
+figma-bridge skill export --to=~/.claude/skills/figma-bridge
+# 或
+figma-bridge skill export --to=.agents/skills/figma-bridge
+```
+
+## 快速开始
+
+```bash
+# 1. 环境自检
+figma-bridge doctor --json
+
+# 2. 配置（首次运行会提示创建）
+#    项目级: ./.figma-bridge/mcp.toml
+#    用户级: ~/.config/figma-bridge/mcp.toml
+#    参考: config/mcp.example.toml
+
+# 3. 生成设计 brief
+figma-bridge brief "https://www.figma.com/design/KEY/F?node-id=1-2" --out_dir=brief-out
+
+# 4. 图层体检
+figma-bridge lint "https://www.figma.com/design/KEY/F?node-id=1-2"
+```
 
 ## 一、竞品怎么操作 Figma（调研结论）
 

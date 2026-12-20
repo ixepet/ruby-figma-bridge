@@ -15,6 +15,8 @@
 # 也接受完整脚本名（如 figma-doctor）以保持向后兼容。
 # 退出码约定：0=成功 1=参数/配置/环境错误 2=有阻断 finding 3=MCP 连接/协议错误
 
+require_relative "skill_export"
+
 module FigmaBridge
   module CLI
     # 短名 → 脚本文件名的映射
@@ -68,6 +70,14 @@ module FigmaBridge
         exit 0
       end
 
+      # skill export 是 CLI 级子命令（不经过脚本分发）
+      # figma-bridge skill export --to=PATH [--force]
+      if cmd == "skill" && argv.first == "export"
+        argv.shift # 移除 "export"
+        handle_skill_export(argv)
+        return
+      end
+
       script_name = resolve(cmd)
       script_path = File.join(scripts_dir, "#{script_name}.rb")
 
@@ -87,6 +97,34 @@ module FigmaBridge
       require script_path
     end
 
+    def self.handle_skill_export(argv)
+      args = FigmaBridge::Args.parse(argv)
+      to = args["to"]
+      force = args["force"] == true
+
+      if to.nil? || to.empty?
+        warn "用法: figma-bridge skill export --to=PATH [--force]"
+        warn ""
+        warn "示例:"
+        warn "  figma-bridge skill export --to=~/.claude/skills/figma-bridge"
+        warn "  figma-bridge skill export --to=.agents/skills/figma-bridge --force"
+        exit 1
+      end
+
+      success, message, files = FigmaBridge::SkillExport.export(to: to, force: force)
+
+      if success
+        puts message
+        puts ""
+        puts "安装的文件:"
+        files.each { |f| puts "  #{f}" }
+        exit 0
+      else
+        warn message
+        exit 1
+      end
+    end
+
     def self.print_help
       puts "figma-bridge #{FigmaBridge::VERSION} — Figma MCP bridge with design-to-code workflow"
       puts ""
@@ -101,7 +139,7 @@ module FigmaBridge
       puts "  version    Figma 版本存档"
       puts "  snapshot   会话快照（轮末保存 metadata）"
       puts "  sync       快照差异同步（轮初检测用户手动修改）"
-      puts "  skill      Skill 管理（export 等）"
+      puts "  skill      Skill 管理（export 导出到 Agent 目录）"
       puts ""
       puts "退出码: 0=成功 1=参数/配置错误 2=有阻断 finding 3=MCP 连接/协议错误"
       puts ""
@@ -110,6 +148,7 @@ module FigmaBridge
       puts "  figma-bridge brief \"https://www.figma.com/design/KEY/F?node-id=1-2\" --out_dir=brief-out"
       puts "  figma-bridge lint \"https://www.figma.com/design/KEY/F?node-id=1-2\" --out=lint.md"
       puts "  figma-bridge write \"<url>\" --code_file=fix.js --with_kit=1 --confirm=true"
+      puts "  figma-bridge skill export --to=~/.claude/skills/figma-bridge"
     end
   end
 end

@@ -1,0 +1,32 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+
+      - name: Run tests
+        run: |
+          gem install toml-rb rexml rspec
+          rspec --format progress
+
+      - name: Build gem
+        run: |
+          gem build figma-bridge.gemspec
+
+      - name: Publish to RubyGems
+        uses: rubygems/release-gem@v1
+        with:
+          setup-ruby: false

@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        ruby-version: ["3.1", "3.2", "3.3"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby-version }}
+          bundler-cache: true
+
+      - name: Install dependencies
+        run: |
+          gem install toml-rb rexml rspec
+
+      - name: Run RSpec
+        run: |
+          rspec --format progress
+
+      - name: Build gem
+        run: |
+          gem build figma-bridge.gemspec
+
+      - name: Verify gem installs
+        run: |
+          gem install --local ./figma-bridge-*.gem
+          figma-bridge --version
+          figma-bridge list
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Check Ruby syntax
+        run: |
+          for f in lib/**/*.rb scripts/*.rb bin/figma-bridge; do
+            ruby -c "$f" || exit 1
+          done
+
+      - name: Check no real tokens in repo
+        run: |
+          # 确保没有真实 token 泄漏
+          if grep -r "FIGMA_OAUTH_TOKEN=" --include="*.toml" --include="*.rb" --include="*.md" . | grep -v "ENV\|env_var\|example\|YOUR\|your\|replace\|REPLACE"; then
+            echo "可能的 token 泄漏！"
+            exit 1
+          fi
+          echo "Token 扫描通过"

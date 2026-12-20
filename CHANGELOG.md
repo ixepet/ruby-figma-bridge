@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## v0.9.0 — Phase 4/5/6：Gemspec + Skill 化 + CI（Gem 化完成）
+
+### Phase 4：Gemspec + 本地构建验证
+- **新增 `figma-bridge.gemspec`**：包含 `bin/`、`lib/`、`scripts/`、`config/mcp.example.toml`、`skills/`、README/CHANGELOG/LICENSE
+- **新增 `Rakefile`**：test/spec/build/install 任务
+- **新增 `LICENSE`**（MIT）
+- **新增 `Gemfile`**
+- **验证**：`gem build` 成功，`gem install --local` 后 `figma-bridge --version` / `list` 正常
+- **`required_ruby_version >= 2.6`**（代码在 2.6.10 和 4.0.9 均验证兼容）
+
+### Phase 5：Skill 文件 + skill export
+- **新增 `skills/figma-bridge/SKILL.md`**：When to use / When NOT / Prerequisites / Workflow / Command index / Iron rules（九条）/ References / 版本对齐
+- **新增 `skills/figma-bridge/references/`** 四份文档：sop.md、fidelity-checklist.md、layer-organization.md、troubleshooting.md
+- **新增 `lib/figma_bridge/skill_export.rb`**：导出逻辑（已存在无 --force 拒绝、不写 token、输出文件清单）
+- **CLI 新增 `skill export` 子命令**：`figma-bridge skill export --to=PATH [--force]`（CLI 层拦截，不经过脚本分发）
+- **新增 `spec/skill_export_spec.rb`**（6 examples）
+
+### Phase 6：CI + 发布 + 文档
+- **新增 `.github/workflows/ci.yml`**：Ruby 3.1/3.2/3.3 矩阵测试 + gem 构建验证 + syntax 检查 + token 泄漏扫描
+- **新增 `.github/workflows/release.yml`**：tag 推送触发 RubyGems 发布
+- **README 新增**：安装说明（RubyGems/源码/免安装）、快速开始、Skill 安装
+
+### 测试
+- RSpec：**111 examples 全绿**（8 个 spec 文件）
+- minitest：**103 runs 全绿**（10 个测试文件）
+
 ## v0.8.2 — Phase 3：RSpec 测试套件（spec/）
 - **新增 `spec/` 目录**：7 个 RSpec spec 文件，**105 examples 全绿**
   - `spec_helper.rb` + `.rspec` 配置

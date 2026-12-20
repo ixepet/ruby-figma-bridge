@@ -3,3 +3,4 @@ verify-shots/
 *.png
 *.mp4
 spec/examples.txt
+*.gem
