@@ -70,6 +70,8 @@ figma-brief = "scripts/figma-brief.rb"
 figma-version = "scripts/figma-version.rb"
 figma-doctor = "scripts/figma-doctor.rb"
 figma-lint = "scripts/figma-lint.rb"
+figma-snapshot = "scripts/figma-snapshot.rb"
+figma-sync = "scripts/figma-sync.rb"
 
 [notes]
 ai_credits = "generate_image / generate_vector_illustration 消耗 Figma AI credits（付费）；weave_run_tool / weave_run_model 消耗 Weave credits，需 acknowledgedCost 确认后才执行"

@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## v0.6.0 — 会话快照与同步（figma-snapshot / figma-sync，人机协作安全模型）
+- 新增 `lib/session_diff.rb`：快照差异引擎——按节点 ID 匹配比较 name/type/x/y/w/h/hidden（浮点容差 0.01）；未匹配节点按 (名称,类型) 配对识别«重建/重克隆»（配对后整棵子树一并消费，避免父子重复报告；子树签名多重集比较判定结构是否一致）
+- 新增 `scripts/figma-snapshot.rb`：轮末快照，存 metadata XML + snapshot.json（时间戳/git commit/节点统计）到 `docs/snapshots/<nodeId>/<ts>/`，支持离线 `--file` 模式与可选截图
+- 新增 `scripts/figma-sync.rb`：轮初对照，输出«人类修改报告»（新增/删除/修改/重建）；`--deep=true` 深思考开关附加«意图分析提示块»；报告末尾**强制附带安全协议**：检测到«应用到所有相关页面»类请求时先出报告请用户判断、铺展前必须询问«新建 frame（默认）还是覆盖原图»、未经确认禁止写操作、用户手动修改永不覆盖
+- 新增 `test/test_session_diff.rb`（10 runs 54 assertions）；全量 67 runs 全绿；命令注册至 27 个
+- 犬食演示完整闭环：快照 → 模拟手动修改（备注下移 20px）→ sync 精确检出 `y: -425 → -405（Δ+20)` → revert → sync 报告«未检测到任何变化»；演示报告存档 `docs/snapshots/demo-sync-report.md`
+- SOP 新增第 8 节「会话快照与同步」
+
 ## v0.5.1 — 养宠情况 v5：figma-lint 驱动规范清理轮（0 warn、零视觉回归）
 - 用 figma-lint 犬食报告驱动清理：四张学生卡片归入新建 `02_内容/学生卡片列表` 分区帧（纯分组容器 clipsContent=false）、两个弹窗页背景重新整帧 clone 同步并保持 z 序、四处默认名节点改名
 - 验收双工具链：v5 截图与 v4 截图 **MD5 字节级完全一致**（零视觉回归）；figma-lint 复检 **0 error / 0 warn**（剩余 17 info 均为设计上可接受），可寻址命名 94.9%→95.9%

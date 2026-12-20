@@ -76,6 +76,7 @@ figma-bridge/
 │   ├── util.rb                     # 从 MCP 返回捞 base64 / 收集下载 URL
 │   ├── fidelity.rb                 # ★还原度规则清单 FIDELITY_CHECKLIST（官方 skill + Codex 工作流 + v1-v4 实战蒸馏）
 │   ├── layer_lint.rb               # ★图层组织体检引擎（R1-R8 规则，docs/layer-organization.md 的可执行化）
+│   ├── session_diff.rb             # ★会话快照差异引擎（人类修改检测，figma-sync 的核心）
 │   ├── pixel_diff.rb               # ★vips CLI 像素 diff（.v 中间格式防裁剪，输出热力图 + 不一致占比）
 │   └── figma.rb                    # 高层 client：自动 session + 60 个工具方法 + TOML 配置 + 连接错误提示
 ├── scripts/                        # 每个脚本 = 官方一个 skill / 一个常用工作流（也可直接 ruby scripts/xxx.rb 改 ARGS 跑）
@@ -100,14 +101,17 @@ figma-bridge/
 │   ├── figma-skill.rb              # 创建个人 Custom Skill（先预览，--yes 确认）
 │   ├── figma-diff.rb               # ★像素 diff：设计截图 vs 渲染截图 → 热力图 + 不一致占比
 │   ├── figma-verify.rb             # ★还原度验收流水线：多断点截图 + 逐个 diff + markdown 验收报告
-│   └── figma-lint.rb               # ★图层组织体检：R1-R8 规则检查结构树，markdown 报告，error 时退出码 1（CI 门禁）
-├── test/                           # 8 个测试文件，57 runs，./run_tests.sh 一键跑
-│   ├── test_url.rb / test_args.rb / test_mcp_client.rb / test_config.rb / test_pixel_diff.rb / test_bridge_flow.rb / test_layer_lint.rb / test_scripts.rb
+│   ├── figma-lint.rb               # ★图层组织体检：R1-R8 规则检查结构树，markdown 报告，error 时退出码 1（CI 门禁）
+│   ├── figma-snapshot.rb           # ★轮末快照：metadata + 时间戳 + git commit → docs/snapshots/
+│   └── figma-sync.rb               # ★轮初对照：输出«人类修改报告»，--deep 深思考开关，强制安全协议（永不覆盖用户修改）
+├── test/                           # 9 个测试文件，67 runs，./run_tests.sh 一键跑
+│   ├── test_url.rb / test_args.rb / test_mcp_client.rb / test_config.rb / test_pixel_diff.rb / test_bridge_flow.rb / test_layer_lint.rb / test_session_diff.rb / test_scripts.rb
 ├── docs/research-notes.md          # 调研过程、CC/Codex 还原度结论、踩坑记录
 ├── docs/sop.md                     # ★标准工作流 v0.5（动工前采样门禁 + 图层组织规范 + 12 条铁律）
 ├── docs/layer-organization.md      # ★图层组织规范（figma-lint 的规则出处）
 ├── docs/execution-report-*.md      # ★经验抽象与应用执行报告（还原度底线 + 图层组织）
 ├── docs/lint/                      # figma-lint 犬食报告与元数据存档
+├── docs/snapshots/                 # ★会话快照（figma-snapshot 输出）与 sync 演示报告
 └── CHANGELOG.md
 ```
 
@@ -158,12 +162,19 @@ ruby bin/figma figma-lint --file=meta.xml --out=lint.md         # 离线模式�
 ruby bin/figma figma-lint --file=meta.xml --strict=true         # CI 门禁：warn 升级 error，有 error 退出码 1
 # 犬食报告见 docs/lint/lint-report-809-2.md
 ```
-标准 SOP 见 `docs/sop.md`（v0.5：动工前采样门禁 + 图层组织规范 + 12 条铁律）；还原度规则清单见 `lib/fidelity.rb`，图层组织规范见 `docs/layer-organization.md`，经验抽象见 `docs/execution-report-*.md`，调研结论见 `docs/research-notes.md`，实战记录见 `docs/debug-log-…` 与 `docs/polish-log-…`。
+**2.7 会话快照与同步**（v0.6，人机协作安全模型，SOP 第 8 节）：
+```bash
+ruby bin/figma figma-snapshot "...?node-id=809-2"                 # 轮末：存快照到 docs/snapshots/
+ruby bin/figma figma-sync "...?node-id=809-2" --deep=true --out=sync.md  # 轮初：输出«人类修改报告»
+# 安全协议（报告强制附带）：检测到«应用到所有相关页面»类请求时先出报告请用户判断；
+# 铺展前必须询问«新建 frame（默认）还是覆盖原图»；未经确认禁止写操作；用户手动修改永不覆盖
+```
+标准 SOP 见 `docs/sop.md`（v0.5：动工前采样门禁 + 图层组织规范 + 12 条铁律 + 会话快照同步）；还原度规则清单见 `lib/fidelity.rb`，图层组织规范见 `docs/layer-organization.md`，经验抽象见 `docs/execution-report-*.md`，调研结论见 `docs/research-notes.md`，实战记录见 `docs/debug-log-…` 与 `docs/polish-log-…`。
 
 **3. 测试**：
 ```bash
-./run_tests.sh    # 8 个测试文件依次运行
-# 57 runs, 全部 0 failures（含 TOML 配置、vips 像素 diff、脚本完整性、mock MCP 端到端、图层组织体检 R1-R8）
+./run_tests.sh    # 9 个测试文件依次运行
+# 67 runs, 全部 0 failures（含 TOML 配置、vips 像素 diff、脚本完整性、mock MCP 端到端、图层组织体检 R1-R8、会话快照差异引擎）
 ```
 
 ## 五、Figma 开放能力全景与"巧妙利用"（v0.2 新增）

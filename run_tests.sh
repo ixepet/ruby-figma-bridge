@@ -9,5 +9,6 @@ ruby test/test_config.rb
 ruby test/test_pixel_diff.rb
 ruby test/test_bridge_flow.rb
 ruby test/test_layer_lint.rb
+ruby test/test_session_diff.rb
 ruby test/test_scripts.rb
 echo "ALL TESTS PASSED"

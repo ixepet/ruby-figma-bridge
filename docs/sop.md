@@ -70,6 +70,23 @@ ruby bin/figma figma-write "<fileUrl>" --code_file=fix.js --with_kit=1 --descrip
 ruby bin/figma figma-version "<fileUrl>" --title="养宠情况 v2" --description="浅色主题重做"
 ```
 
+## 8. 会话快照与同步（v0.6，人机协作安全模型）
+**轮末（每轮 AI 操作结束必做）：**
+```bash
+ruby bin/figma figma-snapshot "<url>?node-id=..."   # 存 metadata XML + 时间戳 + git commit 到 docs/snapshots/<nodeId>/<ts>/
+```
+**轮初（下一轮对话开始必做）：**
+```bash
+ruby bin/figma figma-sync "<url>?node-id=..." --deep=true --out=sync.md
+# 输出«人类修改报告»：相对快照的新增/删除/修改/重建（按 ID 匹配，重 clone 按名称配对识别）
+```
+**安全协议（sync 报告末尾强制附带，AI 必须遵守）：**
+- 检测到«把我的设计修改应用到所有相关页面»类请求时，**强制先输出报告请用户判断，禁止直接开写**；
+- 铺展前必须询问用户：**新建 frame（副本，默认，不覆盖原图）还是覆盖原图**；
+- 任何写操作前须获用户明确确认；**用户手动修改永不覆盖**；
+- `--deep=true` 深思考开关：报告附加«意图分析提示块»، 提示 AI 逐条判断修改意图并列出铺展候选。
+**已知边界**：get_metadata 不含填充色/文字内容/字体，颜色类手动修改 sync 不可见（报告已标注，需 get_design_context 补拉）。
+
 ## 图层组织规范（v0.5 新增，全文见 docs/layer-organization.md，可用 `figma-lint` 自动检查）
 1. **分区数字前缀**：`00_背景 / 01_顶部 / 02_内容 / 03_底栏 / 04_安全区`，前缀即 z 序与阅读顺序；
 2. **命名即地址**：`区/元素/状态` 斜杠分级命名（如 `按钮/更换底`、`学生卡片/张小明-RENO`），脚本按名寻址，改名等于改接口；
