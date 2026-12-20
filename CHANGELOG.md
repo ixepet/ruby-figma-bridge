@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## v0.8.2 — Phase 3：RSpec 测试套件（spec/）
+- **新增 `spec/` 目录**：7 个 RSpec spec 文件，**105 examples 全绿**
+  - `spec_helper.rb` + `.rspec` 配置
+  - `args_spec.rb`（8 examples）：参数解析、JSON coerce、裸 flag
+  - `figma_url_spec.rb`（14 examples）：design/branch/make/board/slides URL 解析
+  - `layer_lint_spec.rb`（30 examples）：R1-R8 规则、strict 模式、英文命名、extract_xml 兜底
+  - `session_diff_spec.rb`（11 examples）：增删改/重建配对/浮点容差/协议块
+  - `mcp_client_spec.rb`（11 examples）：mock server 端到端、HTTP 401/500/坏 JSON、协议版本 env
+  - `pixel_diff_spec.rb`（7 examples）：vips 像素 diff（无 vips 时 skip）
+  - `config_spec.rb`（24 examples）：TOML 加载、六级查找优先级、cfg_get 兼容
+- **新增 `run_specs.sh`**：通过 rbenv Ruby 4.0.9 运行 RSpec（系统 Ruby 2.6.10 无 RSpec）
+- **新增 `Gemfile`**：为 Phase 4 gemspec 做准备
+- **兼容性验证**：全部既有 minitest 测试在 Ruby 4.0.9 下同样全绿，代码库双版本兼容
+- **保留 `test/` minitest 套件**（103 runs）：双测试框架并行，minitest 在 2.6.10 跑、RSpec 在 4.0.9 跑
+
 ## v0.8.1 — Phase 2：配置多级查找 + doctor --json
 - **新增 `lib/figma_bridge/config.rb`**：多级配置查找（§4.3 契约）
   - 查找顺序：`--config=PATH` → `ENV["FIGMA_BRIDGE_CONFIG"]` → `./.figma-bridge/mcp.toml`（项目级，从 cwd 向上查找）→ `~/.config/figma-bridge/mcp.toml`（用户级）→ `<project>/config/mcp.toml`（旧版兼容）→ gem 自带 `config/mcp.example.toml`（仅提示）

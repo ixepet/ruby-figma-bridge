@@ -68,7 +68,9 @@ figma-bridge/
 ├── bin/
 │   ├── figma-bridge                # ★ 新 CLI 入口（v0.8+）：figma-bridge <subcommand> [url] [--key=value ...]
 │   └── figma                       # 【已废弃】兼容 shim，转发到 figma-bridge
-├── run_tests.sh                    # 一次跑全部测试
+├── run_tests.sh                    # minitest 套件（Ruby 2.6.10）
+├── run_specs.sh                    # ★ RSpec 套件（rbenv Ruby 4.0.9）
+├── Gemfile                         # ★ gem 依赖声明（Phase 4 准备）
 ├── config/
 │   ├── mcp.toml                  # 本地配置（旧版位置，向后兼容；推荐改用 ./.figma-bridge/mcp.toml）
 │   └── mcp.example.toml          # ★ 示例配置（gem 自带，含全部字段说明，不含真实 token）
@@ -114,8 +116,10 @@ figma-bridge/
 │   ├── figma-lint.rb               # ★图层组织体检：R1-R8 规则检查结构树，markdown 报告，error 时退出码 1（CI 门禁）
 │   ├── figma-snapshot.rb           # ★轮末快照：metadata + 时间戳 + git commit → docs/snapshots/
 │   └── figma-sync.rb               # ★轮初对照：输出«人类修改报告»，--deep 深思考开关，强制安全协议（永不覆盖用户修改）
-├── test/                           # 10 个测试文件，103 runs，./run_tests.sh 一键跑
+├── test/                           # minitest：10 个文件，103 runs
 │   ├── test_url.rb / test_args.rb / test_mcp_client.rb / test_config.rb / test_config_lookup.rb / test_pixel_diff.rb / test_bridge_flow.rb / test_layer_lint.rb / test_session_diff.rb / test_scripts.rb
+├── spec/                           # ★ RSpec：7 个文件，105 examples（Phase 3）
+│   ├── spec_helper.rb / args_spec.rb / figma_url_spec.rb / layer_lint_spec.rb / session_diff_spec.rb / mcp_client_spec.rb / pixel_diff_spec.rb / config_spec.rb
 ├── docs/research-notes.md          # 调研过程、CC/Codex 还原度结论、踩坑记录
 ├── docs/sop.md                     # ★标准工作流 v0.5（动工前采样门禁 + 图层组织规范 + 12 条铁律）
 ├── docs/layer-organization.md      # ★图层组织规范（figma-lint 的规则出处）
@@ -201,12 +205,14 @@ ruby bin/figma figma-doctor --ping=true
 ```
 标准 SOP 见 `docs/sop.md`（v0.5：动工前采样门禁 + 图层组织规范 + 12 条铁律 + 会话快照同步）；还原度规则清单见 `lib/fidelity.rb`，图层组织规范见 `docs/layer-organization.md`，经验抽象见 `docs/execution-report-*.md`，调研结论见 `docs/research-notes.md`，实战记录见 `docs/debug-log-…` 与 `docs/polish-log-…`。
 
-**3. 测试**：
+**3. 测试**（双套件并行）：
 ```bash
-./run_tests.sh    # 9 个测试文件依次运行
-# 81 runs, 全部 0 failures（含 TOML 配置、vips 像素 diff、脚本完整性、mock MCP 端到端含 HTTP 错误码、
-# 图层组织体检 R1-R8、会话快照差异引擎、brief sparse 判定）
+./run_tests.sh    # minitest 套件（系统 Ruby 2.6.10）：10 个文件，103 runs 全绿
+./run_specs.sh    # RSpec 套件（rbenv Ruby 4.0.9）：7 个 spec 文件，105 examples 全绿
 ```
+- **minitest**（`test/`）：在系统 Ruby 2.6.10 上运行，覆盖配置、像素 diff、脚本完整性、MCP 端到端等
+- **RSpec**（`spec/`）：在 rbenv Ruby 4.0.9 上运行（RSpec 3.13），覆盖 args/figma_url/layer_lint/session_diff/mcp_client/pixel_diff/config；无 vips 时 pixel_diff spec 自动 skip
+- 两套件代码库双版本兼容（2.6.10 和 4.0.9 均全绿）
 
 **维护注意**：
 - `lib/figma_bridge/figma.rb` 的 `SESSION_TOOLS` 是硬编码列表——Figma MCP 新增文件类工具时需同步更新，否则调用不会自动携带 sessionId；
