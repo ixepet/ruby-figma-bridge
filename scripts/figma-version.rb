@@ -1,0 +1,26 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+# @command figma-version
+# @desc 保存 Figma 文件版本（save_file_version）——每次阶段性改动后存档留痕。
+# @usage ruby bin/figma figma-version "https://www.figma.com/design/<fileKey>/<name>" --title="v2 打磨完成" --description="…"
+require_relative "../lib/figma_bridge"
+require "json"
+
+ARGS = {
+  "url" => "https://www.figma.com/design/REPLACE_ME/FileName",
+  "title" => "bridge 存档",
+  "description" => ""
+}
+
+def main
+  p = FigmaBridge.parse_figma_url(ARGS["url"])
+  client = FigmaBridge.connect
+  figma = FigmaBridge::Figma.new(client, p.file_key, description: "保存文件版本: #{ARGS['title']}")
+  res = figma.save_file_version(title: ARGS["title"], description: ARGS["description"])
+  puts JSON.pretty_generate(res)
+end
+
+if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]
+  ARGS.merge!(FigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
+  main
+end

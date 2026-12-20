@@ -1,0 +1,77 @@
+# figma-bridge 配置 —— 形式对齐 Codex 的 ~/.codex/config.toml（[mcp_servers] 写法）
+# 依赖: gem install --user-install toml-rb   （纯 Ruby TOML 解析器）
+# 注意：顶层数组必须写在任何 [table] 之前，否则会被归进上一个表
+
+tools = [
+  "get_design_context", "get_screenshot", "get_metadata", "get_variable_defs",
+  "get_code_connect_map", "get_code_connect_suggestions", "get_context_for_code_connect",
+  "send_code_connect_mappings", "add_code_connect_map", "download_assets", "upload_assets",
+  "get_comments", "set_comment_resolved_state", "search_design_system", "get_libraries",
+  "get_library_guidelines", "list_library_guidelines", "get_interaction_context",
+  "get_motion_context", "get_figjam", "use_figma", "html_to_figma", "generate_figma_design",
+  "send_code_to_figma", "create_session", "create_new_file", "create_branch",
+  "save_file_version", "send_feedback", "whoami",
+  "generate_image", "generate_vector_illustration", "generate_diagram", "export_video",
+  "create_shader", "get_shader", "update_shader", "list_shaders", "list_file_shaders",
+  "create_generative_plugin", "get_generative_plugin", "update_generative_plugin", "list_generative_plugins",
+  "create_custom_skill", "edit_custom_skill",
+  "weave_list_tools", "weave_get_tool_inputs", "weave_run_tool", "weave_get_tool_run_output",
+  "weave_cancel_tool_run", "weave_find_model", "weave_run_model", "weave_get_model_run_output",
+  "weave_search_workspace", "weave_get_workflow", "weave_get_node_catalog", "weave_build_workflow",
+  "weave_upload_asset", "weave_request_report", "update_library_guidelines"
+]
+
+[mcp_servers.figma]
+url = "http://127.0.0.1:3845/mcp"          # 本地桌面 Dev Mode MCP server（免 token）
+remote_url = "https://mcp.figma.com/mcp"   # 远程 server（需 OAuth token）
+use_remote = false                           # true 时用 remote_url
+bearer_token_env_var = "FIGMA_OAUTH_TOKEN"  # 对应 codex 的 bearer_token_env_var
+env_override = "FIGMA_MCP_URL"                # 环境变量可整体覆盖 url
+
+[mcp_servers.figma.client_info]
+name = "figma-bridge"
+version = "0.3.0"
+
+[defaults.screenshot]
+max_dimension = 2048
+enable_base64_response = true   # 沙箱/无 curl 场景必须内联 base64
+
+[defaults.design_context]
+client_languages = "typescript"
+client_frameworks = "react"
+exclude_screenshot = false
+
+[defaults.session]
+auto_create = true
+
+[skills]
+figma-pages = "scripts/figma-pages.rb"
+figma-inspect = "scripts/figma-inspect.rb"
+figma-design-to-code = "scripts/figma-design-to-code.rb"
+figma-tokens = "scripts/figma-tokens.rb"
+figma-assets = "scripts/figma-assets.rb"
+figma-screenshot = "scripts/figma-screenshot.rb"
+figma-comments = "scripts/figma-comments.rb"
+figma-code-connect = "scripts/figma-code-connect.rb"
+figma-write = "scripts/figma-write.rb"
+figma-sync-code = "scripts/figma-sync-code.rb"
+figma-new-file = "scripts/figma-new-file.rb"
+figma-gen-image = "scripts/figma-gen-image.rb"
+figma-gen-icon = "scripts/figma-gen-icon.rb"
+figma-diagram = "scripts/figma-diagram.rb"
+figma-export-video = "scripts/figma-export-video.rb"
+figma-weave = "scripts/figma-weave.rb"
+figma-shaders = "scripts/figma-shaders.rb"
+figma-plugins = "scripts/figma-plugins.rb"
+figma-skill = "scripts/figma-skill.rb"
+figma-diff = "scripts/figma-diff.rb"
+figma-verify = "scripts/figma-verify.rb"
+figma-brief = "scripts/figma-brief.rb"
+figma-version = "scripts/figma-version.rb"
+figma-doctor = "scripts/figma-doctor.rb"
+figma-lint = "scripts/figma-lint.rb"
+
+[notes]
+ai_credits = "generate_image / generate_vector_illustration 消耗 Figma AI credits（付费）；weave_run_tool / weave_run_model 消耗 Weave credits，需 acknowledgedCost 确认后才执行"
+weave_binding = "weave_* 首次使用前需用浏览器登录 Figma 后打开 https://app.weavy.ai/connect/figma?fuid=1620612753473565639 完成绑定"
+vips = "像素 diff 用系统 vips CLI（vips 8.x，如 /opt/homebrew/bin/vips），无需 ruby-vips gem"

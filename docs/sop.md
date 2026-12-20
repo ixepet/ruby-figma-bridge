@@ -1,0 +1,90 @@
+# figma-bridge 标准工作流 SOP（v0.5，全部来自实战 debug/polish log）
+
+> v0.5 更新（见 docs/execution-report-还原度与图层组织-2026-12.md）：确立「还原度是底线、创意是上限」的项目原则；新增动工前门禁与图层组织规范。
+
+## 0. 环境自检（每次开工前 10 秒）
+```bash
+ruby bin/figma figma-doctor            # 本地检查：ruby/toml-rb/vips/配置/脚本
+ruby bin/figma figma-doctor --ping=true  # 加 MCP 握手 + whoami 连通性
+```
+
+## 1. 动工前门禁：参考图采样 + 要素对照表（还原度底线）
+设计改图/按参考图创作时，**未通过本门禁禁止动手**（v2 把深色参考图误读成浅色、整页返工的教训）：
+1. **色彩实测**：`vips getpoint 参考图.png x y` 采样关键位置（卡底/按钮/文字/徽章），禁止凭印象取色；
+2. **尺寸测量**：`vips crop 参考图.png out.png left top w h` 裁切局部放大测量间距与比例；
+3. **输出要素对照表**：参考图每个要素 → 实现方案 → 验收标准，随打磨记录归档；
+4. **声明还原度分层**：
+   - L1 精确层（色彩/布局/间距/字体/变量绑定）：必须逐项核对实测值；
+   - L2 语义层（素材内容）：复用文件内原素材，替代关系与依据必须书面声明；
+   - L3 不还原层（参考图自身的 AI 水印/错字/不连贯文案）：显式排除，不带进设计；
+5. **主题/风格类判断必须有实测证据**（背景明暗、主色倾向），禁止凭观感下结论。
+
+## 2. 探索文件
+```bash
+ruby bin/figma figma-pages "<fileUrl>"                          # 列页面
+ruby bin/figma figma-inspect "<fileUrl>?node-id=1-2"          # 节点结构树
+ruby bin/figma figma-lint "<fileUrl>?node-id=1-2" --out=lint.md # ★图层组织体检（R1-R8，规范见 docs/layer-organization.md）
+# 离线体检已保存的 metadata：ruby bin/figma figma-lint --file=meta.xml [--strict=true]
+```
+
+## 3. 一条命令出开发 brief
+```bash
+ruby bin/figma figma-brief "<fileUrl>?node-id=1-2" --out_dir=brief-out --with_motion=true
+# 产物：brief-out/brief.json（design_context + sparse补拉 + tokens + code_connect + interactions）
+#       brief-out/design.png（设计截图，像素验收的靶子）
+#       brief-out/asset-urls.txt（资产 curl 清单，必须下载到本地再引用！）
+#       终端打印 FIDELITY_CHECKLIST（实现时逐条对照）
+```
+
+## 4. 按 checklist 实现代码（在你的项目里，不是在 Figma 里）
+
+## 5. 像素验收闭环
+```bash
+ruby bin/figma figma-screenshot "<url>?node-id=1-2" --out=design.png   # 设计图落地
+# 浏览器/Playwright 截渲染图 render.png（多断点各一张）
+ruby bin/figma figma-diff --design=design.png --render=render.png --out=diff.png
+ruby bin/figma figma-verify "<url>" --node_ids="1-2,5-6" --renders="desktop.png,mobile.png" --out=verify-report.md
+# 按热力图修复 → 重跑 → 不一致像素占比趋近 0
+```
+
+## 6. 需要改图时用写回（注入久经考验的 JS_KIT）
+```bash
+ruby bin/figma figma-write "<fileUrl>" --code_file=fix.js --with_kit=1 --description="修复xx"
+# JS_KIT（lib/js_kit.rb）内置：
+#   FB.pickFont/mkText  字体先 listAvailableFontsAsync，找不到自动回退 Alibaba PuHuiTi，绝不猜 family
+#   FB.absOf/fixChildren  子节点挂非原点父 frame 前先转相对坐标（血泪教训）
+#   FB.coverText          组件实例内文字删不掉 → 同色遮盖+叠字
+#   FB.bindPaint          paint.boundVariables 绑定 color 变量（setBoundVariableForPaint 在本环境报错）
+#   FB.findPetImages      按名找宠物立绘实例子节点（huaban-* 多为波纹装饰，慎用）
+#   FB.NL                 多行文字用 String.fromCharCode(10)，别用 "\n"
+#   FB.centerText         async 居中文字，调用处必须 await（v3 未 await 文字飞出卡片）
+#   FB.shadow             effects 必须带 blendMode:"NORMAL"，缺它整段校验失败且会被 try/catch 静默吞掉（v4）
+#   FB.cloneInto          跨页面克隆挂载；整帧 clone 可直接当弹窗背景页（v4）
+#   FB.byName             按名寻址子节点——命名即地址，修复脚本全靠它（v4）
+```
+
+## 7. 存档留痕
+```bash
+ruby bin/figma figma-version "<fileUrl>" --title="养宠情况 v2" --description="浅色主题重做"
+```
+
+## 图层组织规范（v0.5 新增，全文见 docs/layer-organization.md，可用 `figma-lint` 自动检查）
+1. **分区数字前缀**：`00_背景 / 01_顶部 / 02_内容 / 03_底栏 / 04_安全区`，前缀即 z 序与阅读顺序；
+2. **命名即地址**：`区/元素/状态` 斜杠分级命名（如 `按钮/更换底`、`学生卡片/张小明-RENO`），脚本按名寻址，改名等于改接口；
+3. **帧即单元**：卡片、弹窗各自成 frame，可整体克隆/移动/替换；弹窗页标准结构 = 背景克隆帧 + 遮罩 + 弹窗帧 +（toast）；
+4. **z 序即 append 顺序**：遮盖类元素（遮罩/遮盖块/toast/浮层文字）必须显式最后挂载；
+5. **能用 auto-layout 就不用绝对坐标**：减少坐标类 bug 的结构性手段（持续探索中）。
+
+## 铁律（debug/polish log 原文，不可违反）
+1. 每次 run_typescript ≤5 个远程调用（60s budget 会炸）；use_figma 返回 ≤64KB（大列表先过滤再 return）。
+2. 字体永远先 `listAvailableFontsAsync()`，不存在的 family 一律回退，不要猜。
+3. 子节点坐标：父 frame 非原点 → 一律相对坐标（或先 `FB.fixChildren` 校正）。
+4. 组件实例内部：不可 remove/appendChild，文字用 coverText 遮盖。
+5. 变量绑定用 `paint.boundVariables = { color: { type: "VARIABLE_ALIAS", id } }`。
+6. 素材先截图目检再用；资产临时 URL 必须下载到本地（asset-urls.txt），禁止写进代码。
+7. 涉及付费能力（generate_image/generate_vector_illustration/weave run）先报价确认再执行；weave 先完成 app.weavy.ai 绑定。
+8. 改动后必截图目检 + `figma-version` 存档。
+9. 动工前必采样参考图并输出要素对照表；主题/色彩类判断必须有实测证据（v2 主题误读教训）。
+10. effects 必须带 `blendMode: "NORMAL"`；包 try/catch 不等于安全——会静默失败（v4 阴影丢失教训）。
+11. 命名即地址：保持「区/元素/状态」斜杠分级命名，修复脚本按名寻址；重命名节点等于修改接口。
+12. 主体图片按可见大小归一化、底部对齐，且须避让文字区（v4 宠物图盖住宠物名教训）。

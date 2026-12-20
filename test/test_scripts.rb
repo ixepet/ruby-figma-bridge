@@ -1,0 +1,52 @@
+# test/test_scripts.rb — 脚本套件的完整性测试：
+#   1. 所有 scripts/*.rb 语法正确（ruby -c）
+#   2. 所有脚本都带 ARGS 和 CLI 入口守卫
+#   3. bin/figma list 能列出全部命令
+# 运行: ruby test/test_scripts.rb
+require "minitest/autorun"
+
+class TestScripts < Minitest::Test
+  ROOT = File.expand_path("..", __dir__)
+
+  def scripts
+    Dir[File.join(ROOT, "scripts/*.rb")].sort
+  end
+
+  def test_all_scripts_syntax_ok
+    assert !scripts.empty?, "没有找到任何脚本"
+    scripts.each do |f|
+      ok = system("ruby", "-c", f, out: File::NULL, err: File::NULL)
+      assert ok, "语法错误: #{f}"
+    end
+  end
+
+  def test_scripts_have_args_and_cli_guard
+    scripts.each do |f|
+      src = File.read(f)
+      assert_match(/ARGS = \{/, src, "#{f} 缺少 ARGS")
+      assert_match(/FIGMA_BRIDGE_CLI/, src, "#{f} 缺少 CLI 守卫")
+    end
+  end
+
+  def test_args_not_frozen
+    # CLI 入口需要 ARGS.merge!，freeze 会导致 FrozenError
+    scripts.each do |f|
+      refute_match(/\}\.freeze/, File.read(f), "#{f} 的 ARGS 不应 .freeze")
+    end
+  end
+
+  def test_bin_lists_all_commands
+    # 注意：项目路径可能含空格，必须给命令加引号
+    list = `ruby "#{File.join(ROOT, 'bin/figma')}" list 2>/dev/null`
+    assert !$?.nil? && $?.success?, "bin/figma list 执行失败"
+    scripts.each do |f|
+      assert_includes list, File.basename(f, ".rb"), "bin/figma list 缺少 #{File.basename(f)}"
+    end
+  end
+
+  def test_lib_syntax_ok
+    Dir[File.join(ROOT, "lib/*.rb")].each do |f|
+      assert system("ruby", "-c", f, out: File::NULL, err: File::NULL), "语法错误: #{f}"
+    end
+  end
+end

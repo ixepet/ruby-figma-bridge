@@ -1,0 +1,60 @@
+# CHANGELOG
+
+## v0.5.0 — figma-lint：图层组织体检命令（执行报告下一阶段第 1 项落地）
+- 新增 `lib/layer_lint.rb`：图层组织体检引擎——REXML 解析 get_metadata 结构树（自动裁尾部说明文本、跳过隐藏节点），R1-R8 规则（分区前缀/前缀 z 序/默认名可寻址性/弹窗背景克隆帧/浮层 z 序 error/toast 置顶/根下文本/空帧），背景装饰区默认名降级 info，弹窗浮层命名豁免 R1，strict 模式 warn→error，markdown 报告（超长名称截断）
+- 新增 `scripts/figma-lint.rb`：在线模式（连 MCP）+ 离线 `--file=` 模式；存在 error 时退出码 1（CI 门禁）；注册进 `config/mcp.toml` skills（25 个命令）
+- 新增 `test/test_layer_lint.rb`：20 runs 68 assertions，fixture 覆盖每条规则+干净树+strict+隐藏节点+尾部文本裁剪+离线模式；`run_tests.sh` 纳入，全量 57 runs 全绿
+- 犬食：对真实页面 `809:2`（389 节点）体检——0 error / 8 warn / 17 info，报告存档 `docs/lint/lint-report-809-2.md`；warn 为真实规范偏差（4 张学生卡片缺 NN_ 分区前缀、原稿遗留默认名 Group 35863/Rectangle 19653/image 1）
+- 文档：README 新增 2.6 节与目录结构更新；SOP 第 2 节加入 figma-lint；执行报告第五节标记该项已完成
+
+## v0.4.2 — 执行报告落地：还原度底线 + 图层组织规范（经验抽象→应用）
+- 新增 `docs/execution-report-还原度与图层组织-2026-12.md`：v1-v4 代价分析、14 条还原度失败模式库（F1-F14）、还原度分层模型（L1 精确/L2 语义/L3 不还原）、图层组织六模式、效果衡量指标与下一阶段建议（figma-lint / auto-layout 对比实验 / 卡片抽组件）
+- 新增 `docs/layer-organization.md`：图层组织规范全文（分区数字前缀、命名即地址、帧即单元、弹窗页标准结构、z 序即 append 顺序、组件实例边界、auto-layout 优先、验收检查项）
+- `docs/sop.md` 升级 v0.5：新增第 1 节「动工前门禁：参考图采样+要素对照表」、图层组织规范章节、铁律扩充至 12 条
+- `lib/fidelity.rb`：FIDELITY_CHECKLIST 新增 5 条（动工前门禁、还原度分层验收、素材目检、图层组织验收、改动后存档），现共 17 条
+- `lib/js_kit.rb`：新增 `FB.byName/byNameAll` 按名寻址；`test_bridge_flow.rb` 新增 3 条回归断言；全量测试 37 runs 全绿
+
+## v0.4.1 — 养宠情况 v4：深色主题重做 + JS_KIT 阴影静默失败修复
+- 设计稿按用户确认改回深色主题（贴参考图）：列表页重建（白导航栏+深色山水背景+深色卡+姓氏头像+薄荷绿宠物名+菱形等级徽章+金色币数+青绿按钮），宠物名称/等级/币数对齐参考图（RENO/谛听/焱虎/铠犬），宠物图复用本文件素材（狐灵系 `647:456`、神兽系 `36:352`/`36:312`/`36:257`）；两个弹窗页改为整帧 clone 列表页背景+50% 遮罩+参考图取色白弹窗；加币弹窗收紧底部留白（440→384）；版本 `2435003310706716530`
+- **JS_KIT 修复**：`FB.shadow` 补 `blendMode:"NORMAL"`——本环境 effects 校验缺该字段整段抛错，旧代码外包 try/catch 导致阴影静默失败；参数化 (n,a,y,r)；新增 `FB.cloneInto`（跨页面克隆挂载）
+- 新坑记录：宠物图按可见大小归一化（内部留白不同）、宠物图避让宠物名、★ 字符基线上移 5px、整帧 clone 当弹窗背景；构建脚本归档 `docs/js/v4-rebuild-list.js` / `v4-rebuild-modals.js`；polish log 追加 v4 章节
+
+## v0.3.4 — 加币弹窗 v3：toast 内嵌弹窗页、弹窗按新参考图精修
+- toast「输入值为空」从独立帧改为内嵌在加币弹窗页上方；弹窗重做（大标题/居中信息行/输入框分隔线+币后缀/琥珀快捷档/深绿确认）；更换页标题还原「宠物领养」
+- JS_KIT 新增 FB.centerText（async 居中文字，防再踩未 await 的坑）；文档追加 polish-log v3
+
+## v0.4.0 — 流程优化：把实战经验固化进 bridge
+- 新增 `lib/js_kit.rb`（JS_KIT）：figma-write `--with_kit=1` 自动注入——字体回退、相对坐标校正、实例文字遮盖、变量绑定、宠物素材查找，全部来自 debug log
+- 新增 `lib/brief.rb` + `figma-brief`：一条命令产出 design-to-code brief（sparse 补拉/tokens/code_connect/截图落地/资产清单）
+- 新增 `figma-version`（save_file_version 存档）、`figma-doctor`（环境自检，--ping 含 MCP 握手）
+- figma-write 支持 `--code_file` 外部 JS
+- 新增 `docs/sop.md` 标准工作流 + 8 条铁律；新增 `test/test_bridge_flow.rb`；测试 37 runs 全绿
+
+## v0.3.3 — 按参考图打磨「养宠情况」v2
+- 文件 `vHbPOtgfVGZVSShzW8U6pk` 页面 `809:2` 重做为浅色主题（parchment 底绑定变量 + 白卡阴影 + 亮绿按钮），6 帧全部贴近参考图，版本 `2434969436309615582`
+- 新增 `docs/polish-log-养宠情况-v2.md`：逐帧对照表、变量绑定三种失败姿势与正确姿势、宠物图三轮筛选、坐标铁律、v3 待办清单
+
+## v0.3.2 — 实测调试详细记录
+- 新增 `docs/debug-log-养宠情况-2026-12.md`：分阶段记录素材盘点、7 次失败的完整报错与根因（字体不可加载/64KB 返回上限/60s budget、await 语法、\n 转义、实例内文字不可删改、父子坐标双重偏移、素材误选波纹图）、修复手法与 8 条待修细节清单
+
+## v0.3.1 — 实战：为星萌宠文件新增「养宠情况」设计
+- 在目标文件 `vHbPOtgfVGZVSShzW8U6pk` 新建页面「08_养宠情况（新增）」，6 个画稿全部复用文件内原素材（背景/宠物立绘/金币/等级图标/弹窗装饰）与星动力UI token，版本已存档
+- 详细过程、nodeId 对照表与踩坑结论见 `docs/practice-养宠情况.md`（字体不可猜、父子坐标偏移、实例内文字遮盖替换、素材需按渲染效果挑选）
+
+## v0.3.0 — 还原度与 TOML 配置化
+- 配置从 `config/mcp.json` 迁移到 `config/mcp.toml`（对齐 Codex `config.toml` 的 `[mcp_servers.figma]` 写法），依赖纯 Ruby gem `toml-rb`（`gem install --user-install toml-rb`）
+- 新增 `lib/pixel_diff.rb`：用系统 vips CLI 做像素 diff（自动缩放对齐 → float subtract → 掩码统计不一致占比 → 热力图），中间结果用 `.v` 格式防裁剪
+- 新增命令 `figma-diff`（单图对比）与 `figma-verify`（多断点/多状态截图 + diff + markdown 验收报告）
+- 新增 `lib/fidelity.rb`：FIDELITY_CHECKLIST（蒸馏自 Figma 官方 figma-design-to-code/figma-use skill 与 OpenAI Codex 前端工作流），figma-design-to-code 的 brief 与验收报告共用
+- `figma-design-to-code` 升级：调用带 `skillNames="figma-design-to-code"`；检测 sparse 响应后按子节点批量补拉高保真上下文
+- 新增 `test/test_config.rb`、`test/test_pixel_diff.rb`；`test_scripts.rb` 增加 ARGS 防 freeze 回归；全部 30+ 用例通过
+- 新增 `docs/research-notes.md`（调研过程与结论、踩坑记录）
+
+## v0.2.0 — 能力全开
+- 新增 9 个命令：figma-new-file / figma-gen-image / figma-gen-icon / figma-diagram / figma-export-video / figma-weave / figma-shaders / figma-plugins / figma-skill
+- `lib/figma.rb` 新增 30+ 方法，覆盖全部 60 个 connector 工具（含 weave_*、shader 库、generative plugin 库、custom skill、export_video 轮询）
+- weave 未绑定时输出绑定引导；付费调用（AI credits / Weave credits）脚本内标注并在 run 前报价确认（ack_cost）
+- 实战演示文件：https://www.figma.com/design/eiTf4wWE40s1ob75mWv3WW（可删）
+
+## v0.1.0 — 初始版本
+- `bin/figma` 统一 CLI、`lib/`（MCP client / URL 解析 / session / args）、10 个基础命令、mock MCP server 端到端测试
