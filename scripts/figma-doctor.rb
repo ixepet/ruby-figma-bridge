@@ -58,7 +58,7 @@ def main
   if img_status[:vips_available]
     add.call("vips", "pass", img_status[:vips_path])
   else
-    add.call("vips", "warn", "未找到", "brew install vips（更快；缺失时 diff 自动回退 chunky_png）")
+    add.call("vips", "warn", "未找到", "#{RubyFigmaBridge::PixelDiff.install_hint}（更快；缺失时 diff 自动回退 chunky_png）")
   end
 
   # --- chunky_png 驱动（纯 Ruby 兜底）---
@@ -74,7 +74,7 @@ def main
     bin = RubyFigmaBridge::PixelDiff.vipsheader_bin
     add.call("vipsheader", "pass", bin)
   rescue RubyFigmaBridge::DiffError => e
-    add.call("vipsheader", "warn", e.message[0, 80], "brew install vips（包含 vipsheader）")
+    add.call("vipsheader", "warn", e.message[0, 80], "#{RubyFigmaBridge::PixelDiff.install_hint}（包含 vipsheader）")
   end
 
   # --- node（可选，缺失 warn 不 fail）---

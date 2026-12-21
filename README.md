@@ -18,6 +18,9 @@
 gem install ruby-figma-bridge
 ruby-figma-bridge doctor
 ```
+If you installed with `gem install --user-install` and the command isn't found, add the user gem
+bin dir to PATH (standard RubyGems behavior, not gem-specific):
+`export PATH="$HOME/.gem/ruby/$(ruby -e 'print RbConfig::CONFIG["ruby_version"]')/bin:$PATH"`
 
 ### Install from source
 
@@ -440,6 +443,9 @@ Note: that run consumed Figma AI credits.
 gem install ruby-figma-bridge
 ruby-figma-bridge doctor
 ```
+若用 `gem install --user-install` 安装后找不到命令，把用户级 gem 可执行目录加进 PATH
+（RubyGems 通用行为，非本 gem 特有）：
+`export PATH="$HOME/.gem/ruby/$(ruby -e 'print RbConfig::CONFIG["ruby_version"]')/bin:$PATH"`
 
 ### 从源码安装
 

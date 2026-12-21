@@ -49,6 +49,11 @@ module FigmaRun
       when "offset"
         { "op" => "move", "target" => tgt,
           "dx" => (det[:dx] || det["dx"]).to_i, "dy" => (det[:dy] || det["dy"]).to_i }
+      when "offset+color"
+        # v0.16.2 组合归因：move + set_fill 两个 op（同一 target）
+        [{ "op" => "move", "target" => tgt,
+           "dx" => (det[:dx] || det["dx"]).to_i, "dy" => (det[:dy] || det["dy"]).to_i },
+         { "op" => "set_fill", "target" => tgt, "hex" => (det[:to] || det["to"]).to_s }]
       when "color"
         hex = det[:to] || det["to"]
         hex ? { "op" => "set_fill", "target" => tgt, "hex" => hex } : nil
@@ -59,7 +64,7 @@ module FigmaRun
         { "op" => "remove_node", "target" => tgt,
           "reason" => "渲染多余元素（设计无）：#{(r[:likely_cause] || r["likely_cause"] || "").strip}" }
       end
-    end.compact
+    end.compact.flatten(1) # offset+color 返回两个 op（Array），其余单 op（Hash）
   end
 
   def bbox_str(bb)

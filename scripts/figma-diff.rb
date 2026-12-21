@@ -47,6 +47,7 @@ ARGS = {
   "update_baseline" => false, # 把 failed+added 的 actual 复制为 expected 基线
   "json_report" => nil,       # 机器可读汇总 JSON 路径
   "report" => nil,            # 自包含 HTML 报告路径（图片复制到同目录）
+  "json" => false,            # v0.16.2：机器消费模式——stdout 仅 JSON，静默 stderr 人类摘要（真实警告保留）
   "session" => nil            # v0.15.0 编排钩子：会话文件位置覆盖；v0.16.0 缺省走 resolve 定位当前节点会话，存在即更新
 }
 
@@ -65,11 +66,14 @@ def main
   # v0.14.0：区域化感知结果（chunky_png + regions 开启时为真实区域；vips/关闭时走整体兜底）
   top_regions = RubyFigmaBridge::DiffAttribution.analyze(res)
   puts JSON.pretty_generate(res.merge(top_regions: top_regions))
-  warn "热力图: #{res[:diff_image]}；不一致像素占比 #{res[:mismatch_pct]}%（阈值 #{res[:threshold]}，均值 #{res[:mean]}，最大 #{res[:max]}，驱动 #{res[:driver]}，度量 #{res[:metric]}）"
-  warn "忽略抗锯齿像素 #{res[:aa_pixels_ignored]} 个" if res[:aa_pixels_ignored].to_i.positive?
-  warn "渲染图尺寸 #{res[:render_size]} 与设计图 #{res[:design_size]} 不一致，已自动缩放对齐（#{res[:resize][:method]}）" if res[:resized]
-  top_regions.first(3).each do |r|
-    warn "top 区域：##{r[:rank]} #{r[:kind]}#{region_phrase(r)}（bbox #{bbox_text(r[:bbox])}, #{r[:mismatch_pct]}%）"
+  # v0.16.2：--json 视为机器消费，静默人类摘要行（真实警告如 vips 回退/session 失败仍走 stderr）
+  unless ARGS["json"]
+    warn "热力图: #{res[:diff_image]}；不一致像素占比 #{res[:mismatch_pct]}%（阈值 #{res[:threshold]}，均值 #{res[:mean]}，最大 #{res[:max]}，驱动 #{res[:driver]}，度量 #{res[:metric]}）"
+    warn "忽略抗锯齿像素 #{res[:aa_pixels_ignored]} 个" if res[:aa_pixels_ignored].to_i.positive?
+    warn "渲染图尺寸 #{res[:render_size]} 与设计图 #{res[:design_size]} 不一致，已自动缩放对齐（#{res[:resize][:method]}）" if res[:resized]
+    top_regions.first(3).each do |r|
+      warn "top 区域：##{r[:rank]} #{r[:kind]}#{region_phrase(r)}（bbox #{bbox_text(r[:bbox])}, #{r[:mismatch_pct]}%）"
+    end
   end
   # v0.15.0 编排钩子：session.json 存在则静默更新状态（失败只 warn，不影响主输出与退出码）
   update_session(res, top_regions)
@@ -106,6 +110,9 @@ def region_phrase(r)
     " #{parts.join('、')}"
   when "color"
     " #{d[:from]}→#{d[:to]}"
+  when "offset+color"
+    shift = region_phrase(r.merge(kind: "offset"))
+    "#{shift} #{d[:from]}→#{d[:to]}"
   when "missing"
     " 元素缺失"
   when "extra"
@@ -135,8 +142,10 @@ def batch_main
   )
   puts JSON.pretty_generate(summary)
   c = summary[:counts]
-  warn "批量比对: 总计 #{c[:total]}，通过 #{c[:passed]}，失败 #{c[:failed]}，新增 #{c[:added]}，删除 #{c[:deleted]}（diff 目录 #{summary[:diff_dir]}）"
-  warn "HTML 报告: #{ARGS["report"]}" if ARGS["report"]
+  unless ARGS["json"]
+    warn "批量比对: 总计 #{c[:total]}，通过 #{c[:passed]}，失败 #{c[:failed]}，新增 #{c[:added]}，删除 #{c[:deleted]}（diff 目录 #{summary[:diff_dir]}）"
+    warn "HTML 报告: #{ARGS["report"]}" if ARGS["report"]
+  end
   exit(summary[:exit_code])
 end
 

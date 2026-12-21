@@ -64,6 +64,16 @@ module RubyFigmaBridge
     end
 
     # ---- 向后兼容委托（doctor / 旧测试仍在用）----
+    # v0.16.2：平台感知的 libvips 安装提示（此前 doctor 在 Linux 上也提示 brew）
+    def install_hint
+      host = RbConfig::CONFIG["host_os"].to_s
+      case host
+      when /darwin/ then "brew install vips"
+      when /linux/ then "Debian/Ubuntu: sudo apt-get install libvips-tools；Fedora: sudo dnf install vips；Arch: sudo pacman -S vips"
+      else "install libvips (macOS: brew install vips; Linux: apt-get install libvips-tools)"
+      end
+    end
+
     def vips_available?
       ImageDiff::VipsDriver.available?
     end

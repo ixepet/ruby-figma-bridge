@@ -132,8 +132,27 @@ RSpec.describe "figma-run 命令 (scripts/figma-run.rb)" do
       expect(status[:recipe_draft_notes].join).to include("节点名")
     end
 
-    it "session 更新：phase 推进 fix、last_diff/open_regions/rounds 入档" do
-      d = RubyFigmaBridge::SessionState.load(sp).data
+    it "offset+color 区域 → 草案同时给出 move 与 set_fill 两个 op（v0.16.2）" do
+      init_session
+      regions = [{ bbox: { x: 30, y: 30, w: 50, h: 40 }, mismatch_pct: 9.0, kind: "offset+color",
+                   likely_cause: "整体右移 6px且颜色不符", suggested_recipe: "move+set_fill",
+                   details: { dx: 6, dy: 0, from: "#C83C46", to: "#2878F0", dist: 190.2 } }]
+      out_dir = File.join(@tmp, "rounds", "oc")
+      status, code = FigmaRun.pipeline(
+        { "session" => sp, "render" => @render, "design" => @design, "out_dir" => out_dir },
+        differ: ->(**_kw) { fake_diff(9.0, regions: regions) }
+      )
+      expect(code).to eq(2)
+      ops = JSON.parse(File.read(status[:recipe_draft]))["ops"]
+      move = ops.find { |o| o["op"] == "move" }
+      fill = ops.find { |o| o["op"] == "set_fill" }
+      expect(move["dx"]).to eq(6)
+      expect(fill["hex"]).to eq("#2878F0")
+      expect(move["target"]).to eq(fill["target"])
+      expect(RubyFigmaBridge::Recipe.validate_schema(JSON.parse(File.read(status[:recipe_draft])))).to be_empty
+    end
+
+    it "session 更新：phase 推进 fix、last_diff/open_regions/rounds 入档" do      d = RubyFigmaBridge::SessionState.load(sp).data
       expect(d["phase"]).to eq("fix")
       expect(d["last_diff"]["pass"]).to be false
       expect(d["last_diff"]["mismatch_pct"]).to eq(15.0)

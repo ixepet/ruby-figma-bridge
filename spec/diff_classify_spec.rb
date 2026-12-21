@@ -85,6 +85,31 @@ RSpec.describe RubyFigmaBridge::DiffClassify do
     end
   end
 
+  describe "offset+color：位移与变色叠加（v0.16.2）" do
+    it "右移 6px 且换色（亮度近、色相远）→ offset+color，dx 与色值对齐全给出" do
+      # 蓝 (40,120,240) 亮度≈110 vs 红 (200,60,70) 亮度≈103：颜色敏感位移匹配解释不了，
+      # 亮度对齐能——正是旧版退化 unknown 的场景
+      d = canvas(120, 120); put_block(d, 120, 30, 30, 40, 40, [40, 120, 240])
+      r = canvas(120, 120); put_block(r, 120, 36, 30, 40, 40, [200, 60, 70])
+      regs = extract_and_classify(d, r, 120, 120, threshold: 8, metric: "bandmean")
+      combined = regs.select { |x| x[:kind] == "offset+color" }
+      expect(combined).not_to be_empty
+      c = combined.first
+      expect(c[:details][:dx]).to eq(6)
+      expect(c[:details][:dy]).to eq(0)
+      # from/to 为重叠区均色（含少量背景采样，蓝主色红主色方向正确即可，不锁精确值）
+      expect(c[:details][:from]).to match(/\A#[0-9A-F]{6}\z/)
+      expect(c[:details][:from][1, 2].to_i(16)).to be > c[:details][:from][3, 2].to_i(16)
+      expect(c[:details][:to]).to match(/\A#[0-9A-F]{6}\z/)
+      expect(c[:details][:to][5, 2].to_i(16)).to be > c[:details][:to][1, 2].to_i(16)
+      expect(c[:details][:dist]).to be > 24
+      expect(c[:suggested_recipe]).to eq("move+set_fill")
+      expect(c[:likely_cause]).to include("右移 6px").and include("颜色不符")
+      # 不再是 unknown 兜底
+      expect(regs.map { |x| x[:kind] }).not_to include("unknown")
+    end
+  end
+
   describe "missing / extra：一侧为背景" do
     it "设计有白色块、渲染删除 → missing（flag_manual，v0.15.1 起像素推不出创建内容）" do
       d = canvas(120, 120); put_block(d, 120, 40, 40, 30, 30, [245, 245, 245])
@@ -274,6 +299,19 @@ RSpec.describe RubyFigmaBridge::DiffClassify do
          resized resize diff_image driver fallback_used metric aa_pixels_ignored diff_style].each do |k|
         expect(json).to have_key(k)
       end
+    end
+
+    it "--json 机器消费模式：stdout 纯 JSON，人类摘要静默（v0.16.2）" do
+      dp = File.join(@tmp, "d.png"); rp = File.join(@tmp, "r.png")
+      di = ChunkyPNG::Image.new(120, 120); ri = ChunkyPNG::Image.new(120, 120)
+      40.times { |y| 40.times { |x| di[30 + x, 30 + y] = ChunkyPNG::Color.rgba(230, 40, 40, 255) } }
+      40.times { |y| 40.times { |x| ri[36 + x, 30 + y] = ChunkyPNG::Color.rgba(230, 40, 40, 255) } }
+      di.save(dp); ri.save(rp)
+      out, err = run_cli("--design=#{dp}", "--render=#{rp}", "--out=#{File.join(@tmp, 'diff.png')}",
+                         "--driver=chunky_png", "--json")
+      expect(JSON.parse(out)).to have_key("top_regions") # stdout 可直接 parse
+      expect(err).not_to include("热力图")
+      expect(err).not_to include("top 区域")
     end
 
     it "--regions=false 时 regions 为 null；--crops 落盘裁图" do
