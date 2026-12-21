@@ -98,6 +98,22 @@ export FIGMA_ACCESS_TOKEN=figd_xxx
 
 `auth_header` accepts `auto` (default) / `bearer` / `x-figma-token` / `none`.
 
+### Where to get a token / recommended connection order
+
+1. **Reuse an existing remote OAuth session (preferred)**: if Claude Code or Codex CLI has already
+   completed Figma remote OAuth (`claude mcp add --transport http figma https://mcp.figma.com/mcp` +
+   browser login, or `codex mcp login figma`), reuse that **OAuth access token** (not a PAT) —
+   export it and point `bearer_token_env_var` at it. See the respective client's docs for where it
+   stores the credential.
+2. **Figma personal access token (`figd_*`)**: create one in Figma account settings; with the default
+   `auth_header = "auto"` it is automatically sent via `X-Figma-Token`.
+3. **Local desktop fallback (no token)**: when remote auth is unavailable in your environment, enable the
+   desktop MCP server in Figma desktop (Dev Mode → right sidebar) and set `use_remote = false` —
+   it reuses the desktop login session, no token handling at all.
+
+`ruby-figma-bridge doctor` shows which token env var the config expects, whether it is set, and the
+effective auth style.
+
 ### `配置里缺少 [mcp_servers.figma]` (missing [mcp_servers.figma] in config)
 
 The configuration file must contain:
@@ -258,6 +274,19 @@ export FIGMA_ACCESS_TOKEN=figd_xxx
 ```
 
 `auth_header` 可选 `auto`（默认）/ `bearer` / `x-figma-token` / `none`。
+
+### 令牌从哪来 / 推荐连接顺序
+
+1. **复用已有远程 OAuth（优先）**：若 Claude Code 或 Codex CLI 已完成 Figma 远程 OAuth
+   （`claude mcp add --transport http figma https://mcp.figma.com/mcp` + 浏览器授权，或
+   `codex mcp login figma`），可复用那个 **OAuth access token**（注意不是 PAT）——导出后让
+   `bearer_token_env_var` 指向它；凭据存放位置见对应客户端文档。
+2. **Figma 个人访问令牌（`figd_*`）**：在 Figma 账号设置里创建；默认 `auth_header = "auto"`
+   会自动改走 `X-Figma-Token`。
+3. **本地桌面兜底（免 token）**：当前环境远程鉴权走不通时，在 Figma 桌面端启用 desktop MCP server
+   （Dev Mode → 右侧栏）并设 `use_remote = false`——直接复用桌面端登录态，完全不碰 token。
+
+`ruby-figma-bridge doctor` 会显示配置期望的 token 环境变量、是否已设置、以及实际生效的鉴权样式。
 
 ### `配置里缺少 [mcp_servers.figma]`
 

@@ -201,6 +201,17 @@ falls back to chunky_png when vips is missing — vips is no longer a hard requi
   and sent via the `X-Figma-Token` header the remote MCP expects; force the style with `auth_header = "bearer" | "x-figma-token" | "none"`;
 - Or override directly with `export FIGMA_MCP_URL=https://mcp.figma.com/mcp`.
 
+**Recommended auth strategy (in order)**:
+1. **Remote OAuth (preferred)**: if you have already completed Figma remote OAuth via Claude Code
+   (`claude mcp add --transport http figma https://mcp.figma.com/mcp` + browser login) or Codex
+   (`codex mcp login figma`), reuse that **OAuth access token** (not a PAT): point
+   `bearer_token_env_var` at an env var holding it, keep `auth_header = "auto"` (or `"bearer"`).
+2. **Remote PAT**: a Figma personal access token (`figd_*`) works too — with the default `auto`
+   it is automatically sent via `X-Figma-Token`.
+3. **Local desktop (fallback)**: when remote auth is unavailable in your client environment, enable the
+   desktop MCP server button (Figma desktop → Dev Mode → right sidebar) and use `use_remote = false` —
+   no token at all, it reuses the desktop app's login session.
+
 **2. Run commands** (v0.8+ recommends the new CLI `bin/ruby-figma-bridge` with short subcommands; the old `bin/ruby-figma` still works but prints a deprecation warning):
 ```bash
 # New CLI (v0.8+)
@@ -502,6 +513,14 @@ figma-bridge/
   Figma **个人访问令牌**（`figd_*`）无需额外配置——`figd_` 前缀会被自动识别并走远程 MCP 要求的
   `X-Figma-Token` 头；可用 `auth_header = "bearer" | "x-figma-token" | "none"` 强制指定；
 - 也可直接 `export FIGMA_MCP_URL=https://mcp.figma.com/mcp` 覆盖。
+
+**推荐鉴权策略（按顺序）**：
+1. **远程 OAuth（优先）**：若已通过 Claude Code（`claude mcp add --transport http figma https://mcp.figma.com/mcp` + 浏览器授权）
+   或 Codex（`codex mcp login figma`）完成 Figma 远程 OAuth，可复用该 **OAuth access token**（注意不是 PAT）：
+   把 `bearer_token_env_var` 指向存放它的环境变量，`auth_header` 保持 `"auto"`（或 `"bearer"`）。
+2. **远程 PAT**：Figma 个人访问令牌（`figd_*`）同样可用——默认 `auto` 会自动改走 `X-Figma-Token`。
+3. **本地桌面（兜底）**：当前客户端环境走不通远程鉴权时，启用桌面端 MCP 按钮
+   （Figma 桌面端 → Dev Mode → 右侧栏）并 `use_remote = false`——完全免 token，直接复用桌面端登录态。
 
 **2. 运行命令**（v0.8+ 推荐新 CLI `bin/ruby-figma-bridge`，短子命令；旧 `bin/ruby-figma` 仍可用但会打印废弃警告）：
 ```bash

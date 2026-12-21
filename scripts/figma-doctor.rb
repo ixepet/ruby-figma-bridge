@@ -128,6 +128,24 @@ def main
     if srv.is_a?(Hash)
       url = RubyFigmaBridge::Config.cfg_get(srv, "url")
       add.call("config [mcp_servers.figma]", "pass", "url=#{url}")
+
+      # 鉴权模式诊断：token 环境变量是否配置/已设置、auto 下实际生效的鉴权头
+      token_env = RubyFigmaBridge::Config.cfg_get(srv, "bearer_token_env_var", "bearerTokenEnvVar").to_s
+      auth_cfg = RubyFigmaBridge::Config.cfg_get(srv, "auth_header", "authHeader").to_s
+      auth_cfg = "auto" if auth_cfg.empty?
+      if token_env.empty?
+        add.call("auth token", "warn", "未配置 bearer_token_env_var",
+                 "本地桌面模式可免 token；远程模式请配置并 export token（获取顺序：claude/codex OAuth access token > figd_ PAT > 本地模式）")
+      else
+        token = ENV[token_env].to_s
+        if token.empty?
+          add.call("auth token", "warn", "#{token_env} 未设置",
+                   "export #{token_env}=<token>；优先复用 claude/codex 的 OAuth access token，或 figd_ PAT（auto 自动走 X-Figma-Token）；远程走不通就用本地桌面模式（免 token）")
+        else
+          style = auth_cfg == "auto" ? (token.start_with?("figd_") ? "X-Figma-Token" : "Bearer") : auth_cfg
+          add.call("auth token", "pass", "#{token_env} 已设置（auth_header=#{auth_cfg} → #{style}）")
+        end
+      end
     else
       add.call("config [mcp_servers.figma]", "fail", "缺失", "配置中需要 [mcp_servers.figma] 段")
     end

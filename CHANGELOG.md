@@ -10,6 +10,11 @@
   unknown values raise a clear McpError
 - **Docs**: README server modes (both languages), troubleshooting gains a 401-with-`figd_*` entry;
   `config/mcp.example.toml` documents the new key; connection-failure hint mentions the PAT path
+- **Connection strategy documented** (README + troubleshooting, both languages): ① reuse an existing
+  remote **OAuth access token** from Claude Code / Codex (`codex mcp login figma`) — not a PAT;
+  ② `figd_*` PAT with auto `X-Figma-Token`; ③ local desktop MCP as zero-token fallback (reuses desktop login)
+- **Doctor**: new `auth token` check — reports whether the configured token env var is set and which
+  auth header `auto` would actually use
 - **Tests**: 4 new minitest + 6 new RSpec cases covering auto detection, all explicit styles,
   strict-bearer with figd_ tokens and invalid values
 
@@ -358,6 +363,10 @@
   （既有 OAuth 用法零影响，PAT 免配置直连）；显式值严格生效；非法值抛明确 McpError
 - **文档**：README server 模式（双语）、troubleshooting 新增「figd_ 令牌 401」条目、
   `config/mcp.example.toml` 补新键说明、连接失败提示覆盖 PAT 场景
+- **连接策略成文**（README + troubleshooting 双语）：① 优先复用 Claude Code / Codex
+  （`codex mcp login figma`）已有的远程 **OAuth access token**（不是 PAT）；
+  ② `figd_*` PAT 由 auto 自动走 `X-Figma-Token`；③ 远程走不通时本地桌面 MCP 零 token 兜底（复用桌面登录态）
+- **doctor**：新增 `auth token` 检查——报告配置的 token 环境变量是否已设置、auto 实际会生效的鉴权头
 - **测试**：minitest 4 个 + RSpec 6 个新用例，覆盖 auto 识别、全部显式样式、
   强制 bearer 对 figd_ 的行为与非法值
 
