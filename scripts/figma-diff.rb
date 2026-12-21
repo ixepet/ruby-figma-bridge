@@ -46,7 +46,8 @@ ARGS = {
   "threshold_pixel" => nil,   # 图片级失败阈值：不一致像素数（优先于 rate）
   "update_baseline" => false, # 把 failed+added 的 actual 复制为 expected 基线
   "json_report" => nil,       # 机器可读汇总 JSON 路径
-  "report" => nil             # 自包含 HTML 报告路径（图片复制到同目录）
+  "report" => nil,            # 自包含 HTML 报告路径（图片复制到同目录）
+  "session" => nil            # v0.15.0 编排钩子：session.json 位置覆盖（默认 .ruby-figma-bridge/session.json，存在即更新）
 }
 
 def main
@@ -70,6 +71,24 @@ def main
   top_regions.first(3).each do |r|
     warn "top 区域：##{r[:rank]} #{r[:kind]}#{region_phrase(r)}（bbox #{bbox_text(r[:bbox])}, #{r[:mismatch_pct]}%）"
   end
+  # v0.15.0 编排钩子：session.json 存在则静默更新状态（失败只 warn，不影响主输出与退出码）
+  update_session(res, top_regions)
+end
+
+# 会话状态联动：只在 session 文件已存在时更新（零副作用原则：无 session 的旧用法不受影响）
+def update_session(res, top_regions)
+  sp = (ARGS["session"] && !ARGS["session"].to_s.empty?) ? ARGS["session"].to_s : RubyFigmaBridge::SessionState.default_path
+  return unless File.exist?(sp)
+  st = RubyFigmaBridge::SessionState.load(sp)
+  return unless st
+  st.update_diff(res, design: ARGS["design"])
+  st.update_regions(top_regions)
+  pass = st.data["last_diff"]["pass"]
+  st.record(command: "diff",
+            summary: "diff mismatch #{res[:mismatch_pct]}% #{pass ? "pass" : "fail"}",
+            metrics: { "mismatch_pct" => res[:mismatch_pct], "pass" => pass })
+rescue StandardError => e
+  warn "figma-diff: session 更新失败（不影响 diff 结果）: #{e.message}"
 end
 
 # 区域判定的一句话细节（stderr 人类可读摘要用）

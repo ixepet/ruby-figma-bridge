@@ -12,6 +12,8 @@
 #   snapshot → figma-snapshot.rb   会话快照
 #   sync     → figma-sync.rb       快照差异同步
 #   skill    → figma-skill.rb      Skill 管理
+#   state    → figma-state.rb      会话状态机（给弱模型的编排外挂）
+#   run      → figma-run.rb        一轮式流水线（给弱模型的编排外挂）
 #
 # 也接受完整脚本名（如 figma-doctor）以保持向后兼容。
 # 退出码约定：0=成功 1=参数/配置/环境错误 2=有阻断 finding 3=MCP 连接/协议错误
@@ -32,6 +34,8 @@ module RubyFigmaBridge
       "snapshot" => "figma-snapshot",
       "sync"     => "figma-sync",
       "skill"    => "figma-skill",
+      "state"    => "figma-state",
+      "run"      => "figma-run",
     }.freeze
 
     # 脚本所在目录（相对于项目根）
@@ -143,6 +147,8 @@ module RubyFigmaBridge
       puts "  snapshot   会话快照（轮末保存 metadata）"
       puts "  sync       快照差异同步（轮初检测用户手动修改）"
       puts "  skill      Skill 管理（export 导出到 Agent 目录）"
+      puts "  state      会话状态机：读 session.json 输出当前阶段+下一步（给弱模型的编排外挂）"
+      puts "  run        一轮式流水线：diff→归因→recipe 草案→会话推进（给弱模型的编排外挂）"
       puts ""
       puts "退出码: 0=成功 1=参数/配置错误 2=有阻断 finding 3=MCP 连接/协议错误"
       puts ""
