@@ -313,7 +313,7 @@ The standard SOP lives in `docs/sop.md` (v0.5: pre-work sampling gate + layer or
 **3. Tests** (two suites in parallel):
 ```bash
 ./run_tests.sh    # minitest suite (system Ruby 2.6.10): 10 files, all green
-./run_specs.sh    # RSpec suite (rbenv Ruby 4.0.9): 23 spec files, 404 examples, all green
+./run_specs.sh    # RSpec suite (rbenv Ruby 4.0.9): 25 spec files, 452 examples, all green
 ```
 - **minitest** (`test/`): runs on the system Ruby 2.6.10, covering config, pixel diff, script integrity, MCP end-to-end flows, etc.
 - **RSpec** (`spec/`): runs on rbenv Ruby 4.0.9 (RSpec 3.13), covering args/figma_url/layer_lint/session_diff/mcp_client/pixel_diff/config plus the image_diff driver suites (selector / vips / chunky_png / consistency); vips-only examples skip when vips is unavailable, chunky examples skip when the gem is missing
@@ -369,6 +369,16 @@ Six-phase machine `brief → implement → diff → fix → verify → archive`;
 auto-update an existing session; rounds beyond 20 fold into a rule-based `journal_memory`
 (goal/progress/todos, no LLM). Recipe drafts use `TODO:bbox(…)` targets — naming is addressing,
 the model fills them in; writes still require `--confirm=true`.
+
+**2.11 v0.16.0 — multi-node sessions (per-frame state + index)**:
+```bash
+./bin/ruby-figma-bridge state --all                    # every frame's progress in one table
+./bin/ruby-figma-bridge state --init "<url>?node-id=5-6" --goal="设置页"   # sessions/<file>__5-6.json + index
+./bin/ruby-figma-bridge state --node=5-6               # select; URL-carrying commands auto-route
+./bin/ruby-figma-bridge state --migrate                # legacy single session → new layout
+```
+Seven-level `resolve` (explicit > URL > --node > sole > default > legacy > nil); index self-heals
+from corrupt backups; `run` round dirs are node-isolated; `brief` refuses cross-node progress writes.
 
 ## 5. The Full Landscape of Figma's Open Capabilities and How to Exploit Them (added in v0.2)
 
@@ -701,7 +711,7 @@ ruby bin/figma figma-doctor --ping=true
 **3. 测试**（双套件并行）：
 ```bash
 ./run_tests.sh    # minitest 套件（系统 Ruby 2.6.10）：10 个文件全绿
-./run_specs.sh    # RSpec 套件（rbenv Ruby 4.0.9）：23 个 spec 文件，404 examples 全绿
+./run_specs.sh    # RSpec 套件（rbenv Ruby 4.0.9）：25 个 spec 文件，452 examples 全绿
 ```
 - **minitest**（`test/`）：在系统 Ruby 2.6.10 上运行，覆盖配置、像素 diff、脚本完整性、MCP 端到端等
 - **RSpec**（`spec/`）：在 rbenv Ruby 4.0.9 上运行（RSpec 3.13），覆盖 args/figma_url/layer_lint/session_diff/mcp_client/pixel_diff/config 与 image_diff 驱动套件（selector/vips/chunky/一致性）；无 vips 时 vips 用例自动 skip，无 chunky_png gem 时 chunky 用例自动 skip
@@ -757,6 +767,16 @@ missing/extra → offset（精确 dx,dy）→ color（色值对）→ text_edge 
 六阶段机 `brief → implement → diff → fix → verify → archive`；`figma-diff`/`figma-brief` 在 session
 存在时自动入档；rounds 超 20 条规则化折叠进 `journal_memory`（目标/进展/待办，无 LLM）。
 recipe 草案的 target 是 `TODO:bbox(…)` 占位——命名即地址，由模型补全；写操作仍须 `--confirm=true`。
+
+**2.11 v0.16.0 —— 多节点会话（每 frame 独立状态 + 索引）**：
+```bash
+./bin/ruby-figma-bridge state --all                    # 一张表看所有 frame 的进度
+./bin/ruby-figma-bridge state --init "<url>?node-id=5-6" --goal="设置页"   # sessions/<file>__5-6.json + 索引
+./bin/ruby-figma-bridge state --node=5-6               # 选择；带 URL 的命令自动路由
+./bin/ruby-figma-bridge state --migrate                # 旧单会话一键迁移新布局
+```
+七级 resolve（显式 > URL > --node > 唯一 > default > legacy > nil）；索引损坏自动备份重建；
+run 轮次目录按节点隔离；brief 拒绝跨节点串写进度。
 
 ## 五、Figma 开放能力全景与"巧妙利用"（v0.2 新增）
 

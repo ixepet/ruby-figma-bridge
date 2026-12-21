@@ -147,7 +147,7 @@ module RubyFigmaBridge
       puts "  snapshot   会话快照（轮末保存 metadata）"
       puts "  sync       快照差异同步（轮初检测用户手动修改）"
       puts "  skill      Skill 管理（export 导出到 Agent 目录）"
-      puts "  state      会话状态机：读 session.json 输出当前阶段+下一步（给弱模型的编排外挂）"
+      puts "  state      会话状态机：多节点会话索引（--all/--node/--migrate），输出当前阶段+下一步（给弱模型的编排外挂）"
       puts "  run        一轮式流水线：diff→归因→recipe 草案→会话推进（给弱模型的编排外挂）"
       puts ""
       puts "退出码: 0=成功 1=参数/配置错误 2=有阻断 finding 3=MCP 连接/协议错误"
