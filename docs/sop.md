@@ -4,8 +4,8 @@
 
 ## 0. Environment Self-Check (10 seconds before every session)
 ```bash
-ruby bin/figma figma-doctor            # 本地检查：ruby/toml-rb/vips/配置/脚本
-ruby bin/figma figma-doctor --ping=true  # 加 MCP 握手 + whoami 连通性
+ruby bin/figma figma-doctor            # local checks: ruby/toml-rb/vips/config/scripts
+ruby bin/figma figma-doctor --ping=true  # adds MCP handshake + whoami connectivity
 ```
 
 ## 1. Pre-Work Gate: Reference-Image Sampling + Element Mapping Table (Fidelity Floor)
@@ -21,48 +21,48 @@ When editing a design or creating from a reference image, **do not touch the can
 
 ## 2. Explore a File
 ```bash
-ruby bin/figma figma-pages "<fileUrl>"                          # 列页面
-ruby bin/figma figma-inspect "<fileUrl>?node-id=1-2"          # 节点结构树
-ruby bin/figma figma-lint "<fileUrl>?node-id=1-2" --out=lint.md # ★图层组织体检（R1-R8，规范见 docs/layer-organization.md）
-# 离线体检已保存的 metadata：ruby bin/figma figma-lint --file=meta.xml [--strict=true]
-# 规范清理轮标准闭环（v5 验证）：先 figma-lint 定问题 → 只改图层组织（分区帧/改名/重 clone）→
-# 截图与改动前做像素 diff（figma-diff，要求不一致像素占比 0）→ figma-lint 复检 0 warn → 存档版本
+ruby bin/figma figma-pages "<fileUrl>"                          # list pages
+ruby bin/figma figma-inspect "<fileUrl>?node-id=1-2"          # node structure tree
+ruby bin/figma figma-lint "<fileUrl>?node-id=1-2" --out=lint.md # ★ layer-organization health check (R1-R8; spec in docs/layer-organization.md)
+# Offline check of saved metadata: ruby bin/figma figma-lint --file=meta.xml [--strict=true]
+# Standard loop for a convention-cleanup round (validated in v5): figma-lint to locate issues → change layer organization only (zone frames / renames / re-clone) →
+# pixel-diff the new screenshot against the pre-change baseline (figma-diff; require a 0 mismatched-pixel ratio) → figma-lint re-check to 0 warn → archive a version
 ```
 
 ## 3. One Command to Produce a Dev Brief
 ```bash
 ruby bin/figma figma-brief "<fileUrl>?node-id=1-2" --out_dir=brief-out --with_motion=true
-# 产物：brief-out/brief.json（design_context + sparse补拉 + tokens + code_connect + interactions）
-#       brief-out/design.png（设计截图，像素验收的靶子）
-#       brief-out/asset-urls.txt（资产 curl 清单，必须下载到本地再引用！）
-#       终端打印 FIDELITY_CHECKLIST（实现时逐条对照）
+# Outputs: brief-out/brief.json (design_context + sparse re-fetch + tokens + code_connect + interactions)
+#       brief-out/design.png (design screenshot — the baseline for pixel acceptance)
+#       brief-out/asset-urls.txt (asset curl list; assets must be downloaded locally before being referenced!)
+#       terminal prints FIDELITY_CHECKLIST (check off item by item during implementation)
 ```
 
 ## 4. Implement Code Per the Checklist (In Your Project, Not in Figma)
 
 ## 5. Pixel Acceptance Loop
 ```bash
-ruby bin/figma figma-screenshot "<url>?node-id=1-2" --out=design.png   # 设计图落地
-# 浏览器/Playwright 截渲染图 render.png（多断点各一张）
+ruby bin/figma figma-screenshot "<url>?node-id=1-2" --out=design.png   # save the design screenshot
+# capture the rendered page as render.png via browser/Playwright (one shot per breakpoint)
 ruby bin/figma figma-diff --design=design.png --render=render.png --out=diff.png
 ruby bin/figma figma-verify "<url>" --node_ids="1-2,5-6" --renders="desktop.png,mobile.png" --out=verify-report.md
-# 按热力图修复 → 重跑 → 不一致像素占比趋近 0
+# fix per the heatmap → rerun → mismatched-pixel ratio approaches 0
 ```
 
 ## 6. Write Back When the Design Needs Edits (Inject the Battle-Tested JS_KIT)
 ```bash
 ruby bin/figma figma-write "<fileUrl>" --code_file=fix.js --with_kit=1 --description="修复xx"
-# JS_KIT（lib/js_kit.rb）内置：
-#   FB.pickFont/mkText  字体先 listAvailableFontsAsync，找不到自动回退 Alibaba PuHuiTi，绝不猜 family
-#   FB.absOf/fixChildren  子节点挂非原点父 frame 前先转相对坐标（血泪教训）
-#   FB.coverText          组件实例内文字删不掉 → 同色遮盖+叠字
-#   FB.bindPaint          paint.boundVariables 绑定 color 变量（setBoundVariableForPaint 在本环境报错）
-#   FB.findPetImages      按名找宠物立绘实例子节点（huaban-* 多为波纹装饰，慎用）
-#   FB.NL                 多行文字用 String.fromCharCode(10)，别用 "\n"
-#   FB.centerText         async 居中文字，调用处必须 await（v3 未 await 文字飞出卡片）
-#   FB.shadow             effects 必须带 blendMode:"NORMAL"，缺它整段校验失败且会被 try/catch 静默吞掉（v4）
-#   FB.cloneInto          跨页面克隆挂载；整帧 clone 可直接当弹窗背景页（v4）
-#   FB.byName             按名寻址子节点——命名即地址，修复脚本全靠它（v4）
+# JS_KIT (lib/js_kit.rb) built-ins:
+#   FB.pickFont/mkText  call listAvailableFontsAsync first; auto-fall back to Alibaba PuHuiTi when a font is missing — never guess a family
+#   FB.absOf/fixChildren  convert to relative coordinates before attaching children to a parent frame not at the origin (blood-and-tears lesson)
+#   FB.coverText          text inside component instances can't be deleted → same-color cover + overlaid text
+#   FB.bindPaint          bind color variables via paint.boundVariables (setBoundVariableForPaint errors in this environment)
+#   FB.findPetImages      find 宠物立绘 instance child nodes by name (huaban-* are mostly ripple decorations; use with care)
+#   FB.NL                 use String.fromCharCode(10) for multiline text, not "\n"
+#   FB.centerText         async text centering; call sites must await (v3: without await, text flew out of the card)
+#   FB.shadow             effects must include blendMode:"NORMAL"; omitting it fails the whole validation and try/catch silently swallows it (v4)
+#   FB.cloneInto          cross-page clone & mount; a whole-frame clone can serve directly as a modal background page (v4)
+#   FB.byName             address child nodes by name — naming is addressing; fix scripts rely entirely on it (v4)
 ```
 
 ## 7. Archive & Leave a Trail
@@ -73,12 +73,12 @@ ruby bin/figma figma-version "<fileUrl>" --title="养宠情况 v2" --description
 ## 8. Session Snapshot & Sync (v0.6, Human-AI Collaboration Safety Model)
 **End of round (mandatory after every AI round):**
 ```bash
-ruby bin/figma figma-snapshot "<url>?node-id=..."   # 存 metadata XML + 时间戳 + git commit 到 docs/snapshots/<nodeId>/<ts>/
+ruby bin/figma figma-snapshot "<url>?node-id=..."   # save metadata XML + timestamp + git commit into docs/snapshots/<nodeId>/<ts>/
 ```
 **Start of round (mandatory when the next conversation begins):**
 ```bash
 ruby bin/figma figma-sync "<url>?node-id=..." --deep=true --out=sync.md
-# 输出«人类修改报告»：相对快照的新增/删除/修改/重建（按 ID 匹配，重 clone 按名称配对识别）
+# prints a "human edits report": additions / deletions / modifications / rebuilds vs the snapshot (matched by ID; re-clones paired by name)
 ```
 **Safety protocol (force-appended to the end of the sync report; the AI must obey it):**
 - When a request like «apply my design changes to all related pages» is detected, **output the report first and let the user decide — writing directly is forbidden**;

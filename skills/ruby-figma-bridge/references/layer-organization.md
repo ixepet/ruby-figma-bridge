@@ -38,7 +38,7 @@ A modal page must contain a background clone frame (a full-frame clone of the li
 
 ```
 弹窗-确认更换
-├── 背景/养宠情况列表页    ← 整帧 clone
+├── 背景/养宠情况列表页    ← full-frame clone
 ├── 遮罩/50%
 ├── 弹窗卡片
 └── toast/...
@@ -49,8 +49,8 @@ A modal page must contain a background clone frame (a full-frame clone of the li
 After a mask (mask/overlay/dim), no background frame may appear again — otherwise the mask is ineffective:
 
 ```
-✅ 正确：背景 → 内容 → 遮罩 → 弹窗 → toast
-❌ 错误：背景 → 遮罩 → 背景（遮罩被覆盖）
+✅ Correct: 背景 → 内容 → 遮罩 → 弹窗 → toast
+❌ Wrong: 背景 → 遮罩 → 背景 (the mask ends up covered)
 ```
 
 ### Toast on Top (R6)
@@ -79,9 +79,9 @@ The section prefix `NN_` has no language requirement.
 ## Check Commands
 
 ```bash
-ruby-figma-bridge lint "<url>" --out=lint.md       # 连 MCP 检查
-ruby-figma-bridge lint --file=meta.xml             # 离线检查
-ruby-figma-bridge lint --file=meta.xml --strict=true  # CI 门禁（warn→error）
+ruby-figma-bridge lint "<url>" --out=lint.md       # check via MCP
+ruby-figma-bridge lint --file=meta.xml             # offline check
+ruby-figma-bridge lint --file=meta.xml --strict=true  # CI gate (warn→error)
 ```
 
 ---

@@ -40,13 +40,13 @@
 ## Acceptance Method
 
 ```bash
-# 像素级验收
+# Pixel-level acceptance
 ruby-figma-bridge diff --design=design.png --render=render.png --json
-# 读 mismatch_pct，目标 < 1%
+# Read mismatch_pct; target < 1%
 
-# 图层组织验收
+# Layer-organization acceptance
 ruby-figma-bridge lint "<url>" --strict=true
-# 目标 0 error、0 warn
+# Target: 0 error, 0 warn
 ```
 
 ---

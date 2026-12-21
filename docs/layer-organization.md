@@ -1,6 +1,6 @@
 # Layer Organization Conventions
 
-> Status: v0.5 first edition, abstracted from hands-on practice on the "养宠情况" pages v1–v4; still under active exploration.
+> Status: v0.5 first edition, abstracted from hands-on practice on the "养宠情况 (Pet Status)" pages v1–v4; still under active exploration.
 > Why this is a standalone direction: layer organization decides whether fidelity can be "held" — naming determines whether scripts can address nodes, layering determines whether changes can be localized, and z-order determines whether rendering is correct. Every v4 fix script located nodes by layer name; nearly all coordinate-type bugs in v1–v3 came from unclear organization.
 
 ## 1. Zone Prefix
@@ -8,11 +8,11 @@
 Split the top level into functional zones ordered by numeric prefixes; the prefix is both the z-order and the reading order. The source files (`305:2`, `824:186`) already use this convention, so we adopt it directly:
 
 ```
-00_背景/...        页面底图、纹理（最底层）
-01_顶部/...        状态栏、导航栏
-02_内容/...        主内容区（列表、卡片组）
-03_固定底栏/...    底部操作栏
-04_安全区/...      Home Indicator 等系统元素
+00_背景/...        page background image, texture (bottom layer)
+01_顶部/...        status bar, navigation bar
+02_内容/...        main content area (lists, card groups)
+03_固定底栏/...    bottom action bar
+04_安全区/...      system elements such as Home Indicator
 ```
 
 - Benefits: the structure tree is readable at a glance; cloning or replacing a whole zone never damages other zones; acceptance review compares screenshots zone by zone.
@@ -23,7 +23,7 @@ Split the top level into functional zones ordered by numeric prefixes; the prefi
 Slash-hierarchical naming `zone/element/state`; scripts address nodes by name. All v4 fix scripts depend on this convention:
 
 ```js
-// 示例：v4 宠物图归一化修复脚本的寻址方式
+// Example: how the v4 pet-image normalization fix script addresses nodes
 for (const card of frame.children) {
   if (card.name !== "学生卡片/王小刚-焱虎") continue;
   for (const c of card.children) {
@@ -50,10 +50,10 @@ Cards, modals, and nav bars are each their own frame; inner elements are mounted
 The four-layer structure validated in v4 (used by both the add-coins modal `823:285` and the confirm modal `823:186`):
 
 ```
-背景/养宠情况列表页   ← 整帧 clone 列表页（listFrame.clone()），背景自动与列表页同步
-遮罩/50%             ← 全屏半透明黑，显式覆盖背景
-弹窗卡片              ← 白卡 frame，内部按 00_标题/01_输入/02_快捷档/03_按钮 分区
-toast/...            ← 浮层，最后挂载，z 序最高
+背景/养宠情况列表页   ← whole-frame clone of the list page (listFrame.clone()); the background stays in sync with the list page automatically
+遮罩/50%             ← full-screen 50% translucent black, explicitly covering the background
+弹窗卡片              ← white card frame, internally zoned as 00_标题/01_输入/02_快捷档/03_按钮
+toast/...            ← floating layer, appended last, topmost z-order
 ```
 
 - Benefits: a background change only requires editing the list page; re-cloning the modal page syncs it; the z-order of the mask and toast can never go wrong;

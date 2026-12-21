@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## v0.12.5 — Thorough English sections in bilingual docs
+
+- **Docs**: eliminated leftover Chinese in the English sections of all bilingual documents —
+  code-block comments (bash, directory trees, TOML) are now translated; only legitimate literals remain
+  (real file paths, Figma layer/page names, command argument examples, lint keyword tables, error-message strings),
+  each annotated in English on first occurrence in prose
+- **SKILL.md**: YAML front matter still byte-for-byte unchanged; Chinese section after `# 中文版` verified byte-identical
+
 ## v0.12.4 — chunky_png image diff driver with automatic vips fallback
 
 - **Dual-driver architecture**: added `lib/ruby_figma_bridge/image_diff/` (driver interface / selector /
@@ -19,7 +27,7 @@
 ## v0.12.3 — Bilingual documentation (English first, Chinese second)
 
 - **Docs**: all 15 Markdown documents now carry full English translations; each file is structured as
-  English version → `---` → `# 中文版` → original Chinese (kept byte-for-byte)
+  English version → `---` → `# 中文版` (Chinese-version section marker) → original Chinese (kept byte-for-byte)
 - **SKILL.md**: YAML front matter left byte-for-byte unchanged
 - **release.yml**: fixed the release-notes extraction regex (headers use `## v?X.Y.Z`), so GitHub Release
   bodies now include the matching CHANGELOG section instead of falling back to "See CHANGELOG.md."
@@ -250,7 +258,7 @@
 - SOP adds section 8 "Session snapshots and sync"
 
 ## v0.5.1 — Pet status v5: figma-lint-driven compliance cleanup round (0 warn, zero visual regression)
-- Cleanup driven by the figma-lint dogfooding report: four student cards moved into the newly created `02_内容/学生卡片列表` section frame (pure grouping container, clipsContent=false); two modal pages' backgrounds re-cloned as whole frames and synchronized while preserving z-order; four default-named nodes renamed
+- Cleanup driven by the figma-lint dogfooding report: four student cards moved into the newly created `02_内容/学生卡片列表` (02_Content / Student Card List) section frame (pure grouping container, clipsContent=false); two modal pages' backgrounds re-cloned as whole frames and synchronized while preserving z-order; four default-named nodes renamed
 - Dual-tool acceptance: v5 screenshot and v4 screenshot **MD5 byte-identical** (zero visual regression); figma-lint recheck **0 error / 0 warn** (the remaining 17 info are all design-acceptable); addressable naming 94.9%→95.9%
 - Figma version archive `2435016526314246192`; polish log appends the v5 chapter (including the standard "lint finds issues → fix organization → pixel diff proves zero regression" loop and the section-frame clipsContent pitfall)
 
@@ -262,19 +270,19 @@
 - Docs: README adds section 2.6 and updates the directory structure; SOP section 2 adds figma-lint; execution report section 5 marks this item complete
 
 ## v0.4.2 — Execution report delivered: fidelity baseline + layer organization spec (experience abstracted → applied)
-- New `docs/execution-report-还原度与图层组织-2026-12.md`: v1-v4 cost analysis, 14-item fidelity failure-mode library (F1-F14), fidelity tier model (L1 exact / L2 semantic / L3 not restored), six layer-organization patterns, effectiveness metrics and next-phase suggestions (figma-lint / auto-layout comparison experiment / card componentization)
+- New `docs/execution-report-还原度与图层组织-2026-12.md` (fidelity & layer organization): v1-v4 cost analysis, 14-item fidelity failure-mode library (F1-F14), fidelity tier model (L1 exact / L2 semantic / L3 not restored), six layer-organization patterns, effectiveness metrics and next-phase suggestions (figma-lint / auto-layout comparison experiment / card componentization)
 - New `docs/layer-organization.md`: full layer-organization spec (numeric section prefixes, naming-as-address, frame-as-unit, standard modal page structure, z-order = append order, component instance boundaries, auto-layout priority, acceptance checks)
 - `docs/sop.md` upgraded to v0.5: new section 1 "Pre-work gate: reference image sampling + element comparison table", layer organization spec chapter, iron rules expanded to 12
 - `lib/fidelity.rb`: FIDELITY_CHECKLIST adds 5 items (pre-work gate, tiered fidelity acceptance, asset visual inspection, layer organization acceptance, post-change archiving), now 17 in total
 - `lib/js_kit.rb`: new `FB.byName/byNameAll` for name-based addressing; `test_bridge_flow.rb` adds 3 regression assertions; full test suite 37 runs all green
 
 ## v0.4.1 — Pet status v4: dark theme redo + JS_KIT shadow silent-failure fix
-- Design redone to the dark theme per user confirmation (matching the reference image): list page rebuilt (white nav bar + dark landscape background + dark cards + surname avatars + mint-green pet names + diamond rank badges + gold coin counts + teal buttons); pet names / ranks / coin counts aligned with the reference image (RENO/谛听/焱虎/铠犬); pet images reuse this file's assets (fox-spirit series `647:456`, divine-beast series `36:352`/`36:312`/`36:257`); the two modal pages changed to whole-frame clone of the list page background + 50% mask + white modal color-picked from the reference image; add-coins modal bottom whitespace tightened (440→384); version `2435003310706716530`
+- Design redone to the dark theme per user confirmation (matching the reference image): list page rebuilt (white nav bar + dark landscape background + dark cards + surname avatars + mint-green pet names + diamond rank badges + gold coin counts + teal buttons); pet names / ranks / coin counts aligned with the reference image (RENO/谛听/焱虎/铠犬 — Diting, Flame Tiger, Armored Hound); pet images reuse this file's assets (fox-spirit series `647:456`, divine-beast series `36:352`/`36:312`/`36:257`); the two modal pages changed to whole-frame clone of the list page background + 50% mask + white modal color-picked from the reference image; add-coins modal bottom whitespace tightened (440→384); version `2435003310706716530`
 - **JS_KIT fix**: `FB.shadow` adds `blendMode:"NORMAL"` — in this environment effects validation throws on the entire block when this field is missing, and the old code wrapped it in try/catch causing shadows to fail silently; parameterized (n,a,y,r); new `FB.cloneInto` (cross-page clone attach)
 - New pitfalls documented: pet images normalized by visible size (different internal whitespace), pet images avoid pet names, ★ character baseline raised 5px, whole-frame clone used as modal background; build scripts archived at `docs/js/v4-rebuild-list.js` / `v4-rebuild-modals.js`; polish log appends the v4 chapter
 
 ## v0.3.4 — Add-coins modal v3: toast embedded in the modal page, modal refined per the new reference image
-- Toast "输入值为空" changed from a standalone frame to being embedded above the add-coins modal page; modal redone (large title / centered info rows / input divider + coin suffix / amber quick amounts / dark green confirm); exchange page title restored to "宠物领养"
+- Toast "输入值为空" (empty-input toast) changed from a standalone frame to being embedded above the add-coins modal page; modal redone (large title / centered info rows / input divider + coin suffix / amber quick amounts / dark green confirm); exchange page title restored to "宠物领养" (Pet Adoption)
 - JS_KIT adds FB.centerText (async centered text, preventing a repeat of the not-awaited pitfall); docs append polish-log v3
 
 ## v0.4.0 — Workflow optimization: hardening battle-tested experience into the bridge
@@ -284,15 +292,15 @@
 - figma-write supports `--code_file` external JS
 - New `docs/sop.md` standard workflow + 8 iron rules; new `test/test_bridge_flow.rb`; tests 37 runs all green
 
-## v0.3.3 — Polished "养宠情况" v2 per the reference image
+## v0.3.3 — Polished "养宠情况" (Pet Status) v2 per the reference image
 - File `vHbPOtgfVGZVSShzW8U6pk` page `809:2` redone as a light theme (parchment background bound to a variable + white cards with shadow + bright green buttons), all 6 frames closely matching the reference image, version `2434969436309615582`
 - New `docs/polish-log-养宠情况-v2.md`: per-frame comparison table, three failure modes and the correct way for variable binding, three rounds of pet image screening, coordinate iron rule, v3 to-do list
 
 ## v0.3.2 — Detailed real-world debugging record
 - New `docs/debug-log-养宠情况-2026-12.md`: staged record of the asset inventory, 7 failures with complete errors and root causes (font unloadable / 64KB return limit / 60s budget, await syntax, \n escaping, text inside instances not deletable/editable, parent-child double coordinate offset, wrongly selected ripple image), fix techniques, and an 8-item to-fix detail list
 
-## v0.3.1 — Real-world: added the "养宠情况" design to the 星萌宠 file
-- Created the page "08_养宠情况（新增）" in the target file `vHbPOtgfVGZVSShzW8U6pk`; all 6 artboards reuse the file's original assets (background / pet portraits / coins / rank icons / modal decorations) and 星动力 UI tokens, version archived
+## v0.3.1 — Real-world: added the "养宠情况" design to the 星萌宠 (Star Pet) file
+- Created the page "08_养宠情况（新增）" (08_Pet Status, newly added) in the target file `vHbPOtgfVGZVSShzW8U6pk`; all 6 artboards reuse the file's original assets (background / pet portraits / coins / rank icons / modal decorations) and 星动力 (Star Power) UI tokens, version archived
 - Detailed process, nodeId comparison table, and pitfall conclusions in `docs/practice-养宠情况.md` (fonts cannot be guessed, parent-child coordinate offsets, instance text masking/replacement, assets must be selected by rendered result)
 
 ## v0.3.0 — Fidelity and TOML configuration
@@ -318,6 +326,13 @@
 # 中文版
 
 # CHANGELOG
+
+## v0.12.5 — 双语文档英文部分彻底化
+
+- **文档**：清理全部双语文档英文部分残留的中文——代码块注释（bash、目录树、TOML）译为英文；
+  仅保留合理字面量（真实文件路径、Figma 图层/页面名、命令参数示例、lint 关键词表、报错原文），
+  并在散文首现处加英文括注
+- **SKILL.md**：YAML front matter 依旧逐字节未动；`# 中文版` 之后的中文原文经校验逐字节一致
 
 ## v0.12.4 — chunky_png 图像 diff 驱动与 vips 自动回退
 

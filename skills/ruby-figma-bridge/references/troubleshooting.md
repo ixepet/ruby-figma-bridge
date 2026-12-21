@@ -10,7 +10,7 @@ After gem installation, the executable lives in `~/.gem/ruby/X.X.0/bin/` and mus
 
 ```bash
 export PATH="$HOME/.gem/ruby/2.6.0/bin:$PATH"
-# 或添加到 ~/.zshrc / ~/.bashrc
+# Or add it to ~/.zshrc / ~/.bashrc
 ```
 
 ### `doctor` reports `toml-rb` missing
@@ -49,15 +49,15 @@ npm install -g playwright
 Create the configuration in one of the following ways:
 
 ```bash
-# 方式 1：项目级（推荐）
+# Option 1: project-level (recommended)
 mkdir -p .ruby-figma-bridge
 cp $(gem which ruby-figma-bridge | xargs dirname | xargs dirname)/config/mcp.example.toml .ruby-figma-bridge/mcp.toml
 
-# 方式 2：用户级
+# Option 2: user-level
 mkdir -p ~/.config/ruby-figma-bridge
 cp <gem_path>/config/mcp.example.toml ~/.config/figma-bridge/mcp.toml
 
-# 方式 3：显式指定
+# Option 3: specify explicitly
 ruby-figma-bridge doctor --config=/path/to/mcp.toml
 ```
 
@@ -118,7 +118,7 @@ Pixel diff is sensitive to the environment:
 
 ```bash
 ruby-figma-bridge --version
-# 对照 SKILL.md 头部的 requires: ruby-figma-bridge >= X, < Y
+# Compare against the "requires: ruby-figma-bridge >= X, < Y" header in SKILL.md
 ```
 
 Upgrade the CLI:

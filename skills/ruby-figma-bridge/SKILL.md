@@ -17,9 +17,9 @@ All commands with `--json` return a unified format:
 {
   "status": "DONE | NEEDS_FIX | NEEDS_CONFIRM | BLOCKED",
   "code": "STABLE_CODE",
-  "message": "面向人的描述",
-  "next_action": "建议的下一条命令",
-  "evidence": ["证据文件路径"]
+  "message": "human-facing description",
+  "next_action": "suggested next command",
+  "evidence": ["evidence file path"]
 }
 ```
 
@@ -50,10 +50,10 @@ The model **never hand-writes Figma JS**; it only fills in declarative recipes:
 Supported ops: `set_text`, `set_fill`, `move`, `resize`, `cover_text`, `clear_text`, `clear_fill`.
 
 ```bash
-# Step 1: dry_run 预览（不写 Figma）
+# Step 1: dry_run preview (does not write to Figma)
 ruby-figma-bridge write "<url>" --recipe=fix.json --dry_run=true
 
-# Step 2: 确认后写入
+# Step 2: write after user confirmation
 ruby-figma-bridge write "<url>" --recipe=fix.json --confirm=true
 ```
 
@@ -85,8 +85,8 @@ value = "更换"
 
 ```bash
 ruby-figma-bridge doctor --json
-# 读取 {ok, checks:[{name,status,detail,hint}]}
-# status="fail" 的项必须先修复
+# Read {ok, checks:[{name,status,detail,hint}]}
+# Items with status="fail" must be fixed first
 ```
 
 ## Workflow (State-Machine Driven)
@@ -94,7 +94,7 @@ ruby-figma-bridge doctor --json
 ### Design reproduction loop
 
 ```
-brief → 实现 → screenshot → diff --json → [status 路由] → version
+brief → implement → screenshot → diff --json → [status routing] → version
 ```
 
 1. `ruby-figma-bridge brief <url> --out_dir=brief-out` — generate the brief
@@ -106,7 +106,7 @@ brief → 实现 → screenshot → diff --json → [status 路由] → version
 ### Design-editing loop (recipe mode)
 
 ```
-snapshot → sync --json → [status 路由] → write --recipe --dry_run → 确认 → write --recipe --confirm → version
+snapshot → sync --json → [status routing] → write --recipe --dry_run → confirm → write --recipe --confirm → version
 ```
 
 ## Command index

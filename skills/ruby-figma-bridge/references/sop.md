@@ -6,7 +6,7 @@
 ## Design Reproduction Loop
 
 ```
-brief → 实现 → screenshot → diff → 修复 → verify → version
+brief → implement → screenshot → diff → fix → verify → version
 ```
 
 ### Step 1: brief (pre-work gate)
@@ -31,9 +31,9 @@ Implement per the FIDELITY_CHECKLIST in the brief, using the project's existing 
 
 ```bash
 ruby-figma-bridge figma-screenshot "<url>" --out=design.png
-# 浏览器/Playwright 截 render.png
+# Capture render.png via browser/Playwright
 ruby-figma-bridge diff --design=design.png --render=render.png --out=diff.png --json
-# 读 mismatch_pct 和热力图，修复后重跑
+# Read mismatch_pct and the heatmap, fix, then re-run
 ```
 
 ### Step 6: Archive
@@ -45,21 +45,21 @@ ruby-figma-bridge version "<url>" --title="v1" --description="首轮还原"
 ## Design-Editing Loop (Human-AI Collaboration Safety Model)
 
 ```
-snapshot → 用户手动修改 → sync → 确认 → write → screenshot → version
+snapshot → manual user edits → sync → confirm → write → screenshot → version
 ```
 
 ### End of round: snapshot
 
 ```bash
 ruby-figma-bridge snapshot "<url>?node-id=1-2"
-# 存到 docs/snapshots/<nodeId>/<timestamp>/
+# Saved to docs/snapshots/<nodeId>/<timestamp>/
 ```
 
 ### Start of round: sync
 
 ```bash
 ruby-figma-bridge sync "<url>?node-id=1-2" --deep=true --out=sync.md
-# 输出«人类修改报告»：added/removed/modified/rebuilt
+# Outputs the "human changes report": added/removed/modified/rebuilt
 ```
 
 **Safety protocol (mandatory)**:
@@ -72,20 +72,20 @@ ruby-figma-bridge sync "<url>?node-id=1-2" --deep=true --out=sync.md
 
 ```bash
 ruby-figma-bridge write "<url>" --code_file=fix.js --with_kit=1 --confirm=true
-# --confirm=true 是必需的确认门禁
+# --confirm=true is the mandatory confirmation gate
 ```
 
 ## Layer Organization Cleanup Round
 
 ```
-lint 定问题 → 只改组织 → 像素 diff 证明零回归 → lint 复检 0 warn → 存档
+lint to identify issues → change organization only → pixel diff proves zero regression → lint re-check 0 warn → archive
 ```
 
 ```bash
-ruby-figma-bridge lint "<url>" --out=lint.md          # 定问题
-# ... 只调整图层组织，不改视觉 ...
-ruby-figma-bridge diff --design=before.png --render=after.png  # 零回归证明
-ruby-figma-bridge lint "<url>" --strict=true          # 复检 0 warn
+ruby-figma-bridge lint "<url>" --out=lint.md          # identify issues
+# ... adjust layer organization only, do not change visuals ...
+ruby-figma-bridge diff --design=before.png --render=after.png  # proof of zero regression
+ruby-figma-bridge lint "<url>" --strict=true          # re-check: 0 warn
 ruby-figma-bridge version "<url>" --title="lint-clean"
 ```
 
