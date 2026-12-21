@@ -1,3 +1,143 @@
+# Troubleshooting — Common Issue Troubleshooting
+
+> This file is `skills/ruby-figma-bridge/references/troubleshooting.md`.
+
+## Installation & Environment
+
+### `figma-bridge: command not found`
+
+After gem installation, the executable lives in `~/.gem/ruby/X.X.0/bin/` and must be added to PATH:
+
+```bash
+export PATH="$HOME/.gem/ruby/2.6.0/bin:$PATH"
+# 或添加到 ~/.zshrc / ~/.bashrc
+```
+
+### `doctor` reports `toml-rb` missing
+
+```bash
+gem install --user-install toml-rb
+```
+
+### `doctor` reports `vips` missing (warn)
+
+The pixel diff feature requires libvips:
+
+```bash
+brew install vips
+```
+
+When missing, the `diff` command is unavailable, but other commands are unaffected.
+
+### `doctor` reports `node`/`playwright` missing (warn)
+
+Render acceptance requires:
+
+```bash
+brew install node
+npm install -g playwright
+```
+
+## Configuration Issues
+
+### `未找到 ruby-figma-bridge 配置文件` (config file not found)
+
+Create the configuration in one of the following ways:
+
+```bash
+# 方式 1：项目级（推荐）
+mkdir -p .ruby-figma-bridge
+cp $(gem which ruby-figma-bridge | xargs dirname | xargs dirname)/config/mcp.example.toml .ruby-figma-bridge/mcp.toml
+
+# 方式 2：用户级
+mkdir -p ~/.config/ruby-figma-bridge
+cp <gem_path>/config/mcp.example.toml ~/.config/figma-bridge/mcp.toml
+
+# 方式 3：显式指定
+ruby-figma-bridge doctor --config=/path/to/mcp.toml
+```
+
+### `MCP 握手失败` / `连不上 127.0.0.1:3845` (MCP handshake failure / cannot connect to 127.0.0.1:3845)
+
+Local desktop mode:
+1. Open the file in the Figma desktop app
+2. Dev Mode (`Shift+D`)
+3. Enable the **desktop MCP server** in the right sidebar
+
+Remote mode:
+```toml
+# mcp.toml
+[mcp_servers.figma]
+use_remote = true
+bearer_token_env_var = "FIGMA_OAUTH_TOKEN"
+```
+```bash
+export FIGMA_OAUTH_TOKEN=your_token
+```
+
+### `配置里缺少 [mcp_servers.figma]` (missing [mcp_servers.figma] in config)
+
+The configuration file must contain:
+
+```toml
+[mcp_servers.figma]
+url = "http://127.0.0.1:3845/mcp"
+```
+
+## Usage Issues
+
+### `write` command refused to execute
+
+Write operations have a confirmation gate; explicit `--confirm=true` is required:
+
+```bash
+ruby-figma-bridge write "<url>" --code_file=fix.js --confirm=true
+```
+
+### `lint` exit code 2
+
+Error-level findings exist. Check the report to locate them:
+
+```bash
+ruby-figma-bridge lint "<url>" --out=lint.md
+cat lint.md
+```
+
+### `diff` results inaccurate
+
+Pixel diff is sensitive to the environment:
+- Ensure the design image and the render image have consistent size ratios
+- Font rendering differences cause false positives
+- Use `--threshold` to adjust sensitivity (default 8)
+
+### CLI and Skill version mismatch
+
+```bash
+ruby-figma-bridge --version
+# 对照 SKILL.md 头部的 requires: ruby-figma-bridge >= X, < Y
+```
+
+Upgrade the CLI:
+```bash
+gem install ruby-figma-bridge --version "~> 0.8"
+```
+
+## Safety-Related
+
+### How do I confirm the current write operation is safe?
+
+1. First run `ruby-figma-bridge snapshot <url>` to save a snapshot
+2. After the write, run `ruby-figma-bridge sync <url>` to compare the differences
+3. Confirm the differences match expectations, then run `ruby-figma-bridge version` to archive
+
+### How do I recover from a mistaken operation?
+
+Figma has version history. After archiving with `ruby-figma-bridge version`, you can roll back to any historical version in the Figma UI.
+
+---
+
+# 中文版
+
 # Troubleshooting — 常见问题排查
 
 > 本文件是 `skills/ruby-figma-bridge/references/troubleshooting.md`。

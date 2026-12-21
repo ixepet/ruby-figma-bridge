@@ -1,3 +1,93 @@
+# Layer Organization Specification
+
+> This file is `skills/ruby-figma-bridge/references/layer-organization.md`.
+> For the full version, see the project's `docs/layer-organization.md`; for executable rules, see `lib/figma_bridge/layer_lint.rb`.
+
+## Core Principle
+
+**Naming is addressing; renaming equals changing the interface.** Layer naming is not decoration — it is the programmatically addressable interface.
+
+## Section Prefixes (R1/R2)
+
+Top-level child frames must carry numeric prefixes, and the prefixes must match the z-order (bottom to top):
+
+```
+00_背景/...
+01_顶部/导航
+02_内容/卡片组
+03_底栏/...
+```
+
+- Prefix format: `NN_name`, where NN is a two-digit number
+- Sibling frame prefixes must increase; no out-of-order sequence (R2)
+- Duplicate prefixes at the same level are not allowed (R2 warn)
+
+## Addressability (R3)
+
+Default names must not remain on key paths:
+
+- Forbidden: `Rectangle 123`, `Group 456`, `Frame 789`
+- Default names inside the background section are downgraded to info (allowed)
+- Default names in the content section raise a warning (warn)
+
+## Overlay Specification (R4/R5/R6)
+
+### Modal page background (R4)
+
+A modal page must contain a background clone frame (a full-frame clone of the list page, not a hand-redrawn copy):
+
+```
+弹窗-确认更换
+├── 背景/养宠情况列表页    ← 整帧 clone
+├── 遮罩/50%
+├── 弹窗卡片
+└── toast/...
+```
+
+### Overlay z-order (R5)
+
+After a mask (mask/overlay/dim), no background frame may appear again — otherwise the mask is ineffective:
+
+```
+✅ 正确：背景 → 内容 → 遮罩 → 弹窗 → toast
+❌ 错误：背景 → 遮罩 → 背景（遮罩被覆盖）
+```
+
+### Toast on Top (R6)
+
+The toast must sit at the top of the structure tree (the last one or two child nodes).
+
+## Naming Recognition
+
+lint recognizes both Chinese and English naming:
+
+| Purpose | Chinese | English |
+|---|---|---|
+| Mask | 遮罩、遮盖、浮层 | mask, dim, overlay |
+| Toast | toast | toast |
+| Background | 背景 | bg, background |
+| Modal | 弹窗 | modal |
+
+The section prefix `NN_` has no language requirement.
+
+## Other Rules
+
+- **R7**: No text attached directly under the root node (info)
+- **R8**: Empty frame detection (info)
+- **Hidden nodes**: nodes with `hidden="true"` and their subtrees skip checks
+
+## Check Commands
+
+```bash
+ruby-figma-bridge lint "<url>" --out=lint.md       # 连 MCP 检查
+ruby-figma-bridge lint --file=meta.xml             # 离线检查
+ruby-figma-bridge lint --file=meta.xml --strict=true  # CI 门禁（warn→error）
+```
+
+---
+
+# 中文版
+
 # 图层组织规范
 
 > 本文件是 `skills/ruby-figma-bridge/references/layer-organization.md`。

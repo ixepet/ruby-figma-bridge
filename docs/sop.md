@@ -1,3 +1,117 @@
+# ruby-figma-bridge Standard Workflow SOP (v0.5, entirely from hands-on debug/polish logs)
+
+> v0.5 update (see docs/execution-report-还原度与图层组织-2026-12.md): established the project principle "fidelity is the floor, creativity is the ceiling"; added the pre-work gate and the layer-organization conventions.
+
+## 0. Environment Self-Check (10 seconds before every session)
+```bash
+ruby bin/figma figma-doctor            # 本地检查：ruby/toml-rb/vips/配置/脚本
+ruby bin/figma figma-doctor --ping=true  # 加 MCP 握手 + whoami 连通性
+```
+
+## 1. Pre-Work Gate: Reference-Image Sampling + Element Mapping Table (Fidelity Floor)
+When editing a design or creating from a reference image, **do not touch the canvas until this gate passes** (lesson from v2: a dark reference image was misread as light, forcing a full-page redo):
+1. **Sample colors for real**: use `vips getpoint 参考图.png x y` on key spots (card base / button / text / badge); never pick colors from memory;
+2. **Measure sizes**: use `vips crop 参考图.png out.png left top w h` to crop regions, zoom in, and measure spacing and ratios;
+3. **Output the element mapping table**: every element in the reference → implementation plan → acceptance criterion; archive it with the polish log;
+4. **Declare the fidelity tiers**:
+   - L1 exact layer (colors / layout / spacing / fonts / variable bindings): every item must be verified against measured values;
+   - L2 semantic layer (asset content): reuse the original assets in the file; substitutions and their rationale must be declared in writing;
+   - L3 non-reproduction layer (the reference image's own AI watermarks / typos / incoherent copy): explicitly excluded, never carried into the design;
+5. **Theme / style judgments must be backed by measured evidence** (background brightness, dominant hue); never conclude from gut feel.
+
+## 2. Explore a File
+```bash
+ruby bin/figma figma-pages "<fileUrl>"                          # 列页面
+ruby bin/figma figma-inspect "<fileUrl>?node-id=1-2"          # 节点结构树
+ruby bin/figma figma-lint "<fileUrl>?node-id=1-2" --out=lint.md # ★图层组织体检（R1-R8，规范见 docs/layer-organization.md）
+# 离线体检已保存的 metadata：ruby bin/figma figma-lint --file=meta.xml [--strict=true]
+# 规范清理轮标准闭环（v5 验证）：先 figma-lint 定问题 → 只改图层组织（分区帧/改名/重 clone）→
+# 截图与改动前做像素 diff（figma-diff，要求不一致像素占比 0）→ figma-lint 复检 0 warn → 存档版本
+```
+
+## 3. One Command to Produce a Dev Brief
+```bash
+ruby bin/figma figma-brief "<fileUrl>?node-id=1-2" --out_dir=brief-out --with_motion=true
+# 产物：brief-out/brief.json（design_context + sparse补拉 + tokens + code_connect + interactions）
+#       brief-out/design.png（设计截图，像素验收的靶子）
+#       brief-out/asset-urls.txt（资产 curl 清单，必须下载到本地再引用！）
+#       终端打印 FIDELITY_CHECKLIST（实现时逐条对照）
+```
+
+## 4. Implement Code Per the Checklist (In Your Project, Not in Figma)
+
+## 5. Pixel Acceptance Loop
+```bash
+ruby bin/figma figma-screenshot "<url>?node-id=1-2" --out=design.png   # 设计图落地
+# 浏览器/Playwright 截渲染图 render.png（多断点各一张）
+ruby bin/figma figma-diff --design=design.png --render=render.png --out=diff.png
+ruby bin/figma figma-verify "<url>" --node_ids="1-2,5-6" --renders="desktop.png,mobile.png" --out=verify-report.md
+# 按热力图修复 → 重跑 → 不一致像素占比趋近 0
+```
+
+## 6. Write Back When the Design Needs Edits (Inject the Battle-Tested JS_KIT)
+```bash
+ruby bin/figma figma-write "<fileUrl>" --code_file=fix.js --with_kit=1 --description="修复xx"
+# JS_KIT（lib/js_kit.rb）内置：
+#   FB.pickFont/mkText  字体先 listAvailableFontsAsync，找不到自动回退 Alibaba PuHuiTi，绝不猜 family
+#   FB.absOf/fixChildren  子节点挂非原点父 frame 前先转相对坐标（血泪教训）
+#   FB.coverText          组件实例内文字删不掉 → 同色遮盖+叠字
+#   FB.bindPaint          paint.boundVariables 绑定 color 变量（setBoundVariableForPaint 在本环境报错）
+#   FB.findPetImages      按名找宠物立绘实例子节点（huaban-* 多为波纹装饰，慎用）
+#   FB.NL                 多行文字用 String.fromCharCode(10)，别用 "\n"
+#   FB.centerText         async 居中文字，调用处必须 await（v3 未 await 文字飞出卡片）
+#   FB.shadow             effects 必须带 blendMode:"NORMAL"，缺它整段校验失败且会被 try/catch 静默吞掉（v4）
+#   FB.cloneInto          跨页面克隆挂载；整帧 clone 可直接当弹窗背景页（v4）
+#   FB.byName             按名寻址子节点——命名即地址，修复脚本全靠它（v4）
+```
+
+## 7. Archive & Leave a Trail
+```bash
+ruby bin/figma figma-version "<fileUrl>" --title="养宠情况 v2" --description="浅色主题重做"
+```
+
+## 8. Session Snapshot & Sync (v0.6, Human-AI Collaboration Safety Model)
+**End of round (mandatory after every AI round):**
+```bash
+ruby bin/figma figma-snapshot "<url>?node-id=..."   # 存 metadata XML + 时间戳 + git commit 到 docs/snapshots/<nodeId>/<ts>/
+```
+**Start of round (mandatory when the next conversation begins):**
+```bash
+ruby bin/figma figma-sync "<url>?node-id=..." --deep=true --out=sync.md
+# 输出«人类修改报告»：相对快照的新增/删除/修改/重建（按 ID 匹配，重 clone 按名称配对识别）
+```
+**Safety protocol (force-appended to the end of the sync report; the AI must obey it):**
+- When a request like «apply my design changes to all related pages» is detected, **output the report first and let the user decide — writing directly is forbidden**;
+- Before spreading, you must ask the user: **create new frames (copies, default, original untouched) or overwrite the original**;
+- Any write operation requires explicit user confirmation first; **manual user edits are never overwritten**;
+- `--deep=true` deep-thinking switch: the report appends an «intent-analysis hint block» prompting the AI to judge each change's intent one by one and list spread candidates.
+**Known limits**: get_metadata does not include fill colors / text content / fonts, so color-related manual edits are invisible to sync (the report flags this; back-fill with get_design_context).
+
+## Layer Organization Conventions (new in v0.5; full text in docs/layer-organization.md; auto-checkable with `figma-lint`)
+1. **Zone numeric prefixes**: `00_背景 / 01_顶部 / 02_内容 / 03_底栏 / 04_安全区` — the prefix is both the z-order and the reading order;
+2. **Name as address**: slash-hierarchical naming `zone/element/state` (e.g., `按钮/更换底`, `学生卡片/张小明-RENO`); scripts address nodes by name; renaming equals changing an interface;
+3. **Frame as unit**: cards and modals each form a frame and can be cloned / moved / replaced as a whole; standard modal page = cloned background frame + mask + modal frame + (toast);
+4. **Z-order = append order**: covering elements (mask / cover blocks / toast / floating text) must be explicitly appended last;
+5. **Prefer auto-layout over absolute coordinates**: the structural way to reduce coordinate-type bugs (ongoing exploration).
+
+## Iron Rules (verbatim from debug/polish logs; never violate)
+1. Each run_typescript call ≤ 5 remote invocations (the 60s budget will blow up); use_figma returns ≤ 64KB (filter large lists before returning).
+2. Always call `listAvailableFontsAsync()` first; fall back for any family that does not exist — never guess.
+3. Child coordinates: if the parent frame is not at the origin → always use relative coordinates (or correct first with `FB.fixChildren`).
+4. Inside component instances: no remove / appendChild; replace text with coverText overlays.
+5. Bind variables with `paint.boundVariables = { color: { type: "VARIABLE_ALIAS", id } }`.
+6. Visually inspect assets from a screenshot before use; temporary asset URLs must be downloaded locally (asset-urls.txt) — never write them into code.
+7. For paid capabilities (generate_image / generate_vector_illustration / weave run), quote the cost and get confirmation before executing; weave requires completing the app.weavy.ai binding first.
+8. After any change, always take a screenshot for visual inspection + archive with `figma-version`.
+9. Before starting work, always sample the reference image and output the element mapping table; theme / color judgments must have measured evidence (lesson from the v2 theme misread).
+10. effects must include `blendMode: "NORMAL"`; wrapping in try/catch is not safety — it silently swallows failures (lesson from the v4 shadow loss).
+11. Name as address: keep the slash-hierarchical `zone/element/state` naming; fix scripts address nodes by name; renaming a node equals changing an interface.
+12. Normalize subject images to their visible size, bottom-aligned, and keep them clear of text areas (lesson from the v4 pet image covering the pet name).
+
+---
+
+# 中文版
+
 # ruby-figma-bridge 标准工作流 SOP（v0.5，全部来自实战 debug/polish log）
 
 > v0.5 更新（见 docs/execution-report-还原度与图层组织-2026-12.md）：确立「还原度是底线、创意是上限」的项目原则；新增动工前门禁与图层组织规范。

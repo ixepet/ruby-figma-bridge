@@ -1,3 +1,58 @@
+# Fidelity Checklist — Design Fidelity Acceptance Checklist
+
+> This file is `skills/ruby-figma-bridge/references/fidelity-checklist.md`.
+> For the complete rules, see the project's `lib/figma_bridge/fidelity.rb` (FIDELITY_CHECKLIST).
+
+## Before Starting Work (Sampling Gate)
+
+- [ ] Reference images have been sampled and measured (actual values for color/font/spacing/border radius)
+- [ ] Element mapping table has been output (design mockup element → implementation element mapping)
+- [ ] Design tokens have been obtained (`ruby-figma-bridge figma-tokens <url>`)
+
+## Layout Fidelity
+
+- [ ] Overall size matches the design mockup (width/height)
+- [ ] Padding matches the design mockup
+- [ ] Child element spacing (gap) matches the design mockup
+- [ ] Alignment (align/justify) matches the design mockup
+- [ ] Overflow handling (overflow) matches the design mockup
+
+## Visual Fidelity
+
+- [ ] Background/fill colors match the design mockup (measured color values, not eyeballed)
+- [ ] Text color/font size/font weight/line height match the design mockup
+- [ ] Border radius matches the design mockup
+- [ ] Shadow parameters match the design mockup
+- [ ] Border thickness/color match the design mockup
+
+## Content Fidelity
+
+- [ ] Copy matches the design mockup word for word
+- [ ] Icon/image assets have been downloaded locally (temporary URLs forbidden)
+- [ ] Placeholder content has been replaced with real content
+
+## Interaction Fidelity
+
+- [ ] Click/hover states match the design mockup
+- [ ] Disabled state matches the design mockup
+- [ ] Loading/empty states match the design mockup
+
+## Acceptance Method
+
+```bash
+# 像素级验收
+ruby-figma-bridge diff --design=design.png --render=render.png --json
+# 读 mismatch_pct，目标 < 1%
+
+# 图层组织验收
+ruby-figma-bridge lint "<url>" --strict=true
+# 目标 0 error、0 warn
+```
+
+---
+
+# 中文版
+
 # Fidelity Checklist — 还原度验收清单
 
 > 本文件是 `skills/ruby-figma-bridge/references/fidelity-checklist.md`。

@@ -1,5 +1,314 @@
 # CHANGELOG
 
+## v0.12.3 — Bilingual documentation (English first, Chinese second)
+
+- **Docs**: all 15 Markdown documents now carry full English translations; each file is structured as
+  English version → `---` → `# 中文版` → original Chinese (kept byte-for-byte)
+- **SKILL.md**: YAML front matter left byte-for-byte unchanged
+- **release.yml**: fixed the release-notes extraction regex (headers use `## v?X.Y.Z`), so GitHub Release
+  bodies now include the matching CHANGELOG section instead of falling back to "See CHANGELOG.md."
+
+## v0.12.2 — SKILL front matter fixes and README improvements
+
+- **SKILL.md**: Fixed YAML front matter parsing errors (description folded onto a single line, `requires` values quoted);
+  previously the GitHub page reported `could not find expected ':'` and Agent loading of the Skill would fail
+- **README**: Added Gem Version / CI / License badges at the top; removed local absolute paths; gem has been published, installation instructions updated
+- **CHANGELOG**: Cleaned local absolute paths out of historical entries
+- **release.yml**: Added an idempotency guard "skip push if the version is already published"; when the GitHub Release already exists, edit it instead
+
+## v0.12.1 — License changed to BSD-3-Clause, release process aligned with powertom conventions
+
+### Changes
+- **LICENSE**: MIT → BSD-3-Clause
+- **gemspec**: license field updated, metadata aligned with powertom style
+- **Rakefile**: Introduced `bundler/gem_tasks` (provides `rake release`)
+- **release.yml**: OIDC trusted publishing + Sigstore attestation + automatic GitHub Release creation
+- **Repo cleanup**: Removed local configuration and internal development docs; cleaned references to internal session tooling from README / CHANGELOG / docs
+- **Test fixes**: Config-related tests fall back to `config/mcp.example.toml`; example config completes the `skills` mapping; fixed syntax error in `scripts/figma-gen-icon.rb`
+
+## v0.12.0 — Project renamed: figma-bridge → ruby-figma-bridge
+
+> Comprehensive rename (user-confirmed): gem name, CLI command, module name, directory names, environment variables, and config directories all replaced.
+
+### Change list
+- **Gem name**: `figma-bridge` → `ruby-figma-bridge`
+- **CLI command**: `figma-bridge` → `ruby-figma-bridge` (`bin/figma-bridge` → `bin/ruby-figma-bridge`)
+- **Compatibility shim**: `bin/figma` → `bin/ruby-figma`
+- **Module name**: `FigmaBridge` → `RubyFigmaBridge`
+- **Directory names**: `lib/figma_bridge/` → `lib/ruby_figma_bridge/`, `lib/figma_bridge.rb` → `lib/ruby_figma_bridge.rb`
+- **Gemspec**: `figma-bridge.gemspec` → `ruby-figma-bridge.gemspec`
+- **Skills directory**: `skills/figma-bridge/` → `skills/ruby-figma-bridge/`
+- **Environment variables**: `FIGMA_BRIDGE_CLI` → `RUBY_FIGMA_BRIDGE_CLI`, `FIGMA_BRIDGE_CONFIG` → `RUBY_FIGMA_BRIDGE_CONFIG`
+- **Config directories**: `.figma-bridge/` → `.ruby-figma-bridge/`, `~/.config/figma-bridge/` → `~/.config/ruby-figma-bridge/`
+- **client_info.name**: changed from `figma-bridge` to `ruby-figma-bridge` in config files
+
+### Unchanged (to avoid collateral damage)
+- Script file names (`figma-doctor.rb`, `figma-brief.rb`, etc.) unchanged
+- Figma-related environment variables such as `FIGMA_OAUTH_TOKEN`, `FIGMA_MCP_URL` unchanged
+- URLs such as `figma.com`, `mcp.figma.com` unchanged
+- Figma MCP tool names such as `use_figma`, `get_figjam` unchanged
+
+### Notes
+- The project root directory name must be renamed manually (the session working directory cannot rename itself)
+- `client_info.name` in existing config files can be updated manually; it does not affect functionality
+- The old `FIGMA_BRIDGE_CONFIG` environment variable must be changed to `RUBY_FIGMA_BRIDGE_CONFIG`
+
+## v0.11.0 — Aligned with Figma official best practices (layer / auto-layout / Frame management research-driven optimizations)
+
+> Research sources: Figma official Plugin API docs, figma/mcp-server-guide (figma-use SKILL.md + gotchas.md + plugin-api-patterns.md), OpenAI plugins figma skill, "Structure your Figma file for better code" official developer docs.
+
+### JS_KIT additions (aligned with official plugin-api-patterns)
+- **`createAutoLayout(direction, name)`**: officially recommended way to create layout containers (replaces createFrame)
+- **`configAutoLayout(frame, opts)`**: safely configure auto-layout properties, with the correct "resize first, then set sizing modes" order built in
+- **`absPos(node, x, y)`**: absolute positioning inside auto-layout (layoutPositioning: "ABSOLUTE")
+- **`setSizing(node, horizontal, vertical)`**: safely set FILL/HUG (checks whether the parent node is auto-layout)
+- **`collectIds(created, mutated)`**: returns affected node IDs (official pattern: no state persistence between calls)
+- **`isType/isFrame/hasLayout`**: node type checks (official gotcha: check type before accessing properties)
+- **`switchPage(pageName)`**: safe page switching (official: switch pages only once per call)
+- **`placeAt(node, x, y)`**: handles the default (0,0) stacking problem of create*()
+
+### Recipe compiler: new auto-layout ops
+- **`set_auto_layout`**: direction/item_spacing/padding/primary_sizing/counter_sizing
+- **`set_padding`**: top/right/bottom/left
+- **`set_item_spacing`**: spacing
+- **Fix**: compiled output uses `console.warn + throw` instead of `figma.notify` (official: figma.notify does not exist in the MCP context)
+- **Schema update**: recipe-v1.json adds 3 new ops and their supporting fields
+
+### Layer Lint: new R9/R10 rules
+- **R9 (auto-layout suggestion, info)**: when a frame has 3+ same-type children aligned in order, suggest using auto layout (official best practice)
+- **R10 (group vs frame, info)**: when a group's name implies a container role (card/container/list, etc.) and it has 2+ children, suggest converting to a frame
+
+### Heuristics: new official pitfalls (9 items)
+- `resize_before_sizing_modes`: resizing silently resets sizing modes to FIXED
+- `create_at_origin_stacking`: create*() places nodes at (0,0) by default
+- `page_switch_once_per_call`: switch pages at most once per use_figma call
+- `fill_hug_requires_auto_layout_parent`: FILL/HUG requires the parent node to be auto-layout
+- `append_before_sizing`: appendChild first, then set FILL/HUG
+- `notify_not_in_mcp`: figma.notify does not exist in the MCP context
+- `node_type_check`: check the node type before accessing properties
+- `return_node_ids`: must return the affected node IDs
+- `layout_positioning_absolute`: absolute positioning inside auto-layout requires layoutPositioning
+- `stretch_requires_fixed_axis`: STRETCH requires the corresponding axis to be FIXED
+
+### Brief v2 enhancements
+- Extract auto-layout information (layoutMode/itemSpacing/padding/sizing modes) from metadata XML attributes
+
+### Tests
+- RSpec: **183 examples all green** (10 spec files, new v011_optimizations_spec.rb with 24 examples)
+- minitest: **103 runs all green**
+
+## v0.10.0 — Phases 7-12 + Part Three + Part Four + Appendix (all remaining phases completed)
+
+### Phase 10: state-machine JSON (foundation)
+- **New `lib/figma_bridge/status.rb`**: unified output `{status, code, message, next_action, evidence}`
+  - Four status states: DONE / NEEDS_FIX / NEEDS_CONFIRM / BLOCKED
+- **New `lib/figma_bridge/error_codes.rb`**: error-code registry (append-only, never delete), with default_next_action
+- **New `docs/error-codes.md`**: error-code documentation
+
+### Phase 7: brief v2 (compressed output)
+- **New `lib/figma_bridge/brief_v2.rb`**: layout skeleton + tokens mapping + to-do list + acceptance points
+
+### Phase 8: diff attribution
+- **New `lib/figma_bridge/diff_attribution.rb`**: top_regions + kind + likely_cause + suggested_recipe
+  - Built-in 7 attribution rule categories (offset/size/color/text/radius/shadow/z-order)
+
+### Phase 9 + Part Three + Appendix: recipe compiler + Schema governance + TOML support
+- **New `lib/figma_bridge/recipe.rb`**: declarative recipe compiler
+  - Supported ops: set_text/set_fill/move/resize/cover_text/clear_text/clear_fill
+  - Schema validation (shape layer, errors located down to field paths like `/ops/0/hex`)
+  - Compiles to JS_KIT-executable JS
+  - dry_run preview (does not write to Figma)
+  - Dispatch by extension `.json`/`.toml` (no content sniffing)
+  - TOML deep stringify of keys (toml-rb symbol keys converted to strings)
+- **New `lib/figma_bridge/schema_validator.rb`**: JSON Schema validator (prefers json_schemer, built-in simplified validation as fallback)
+- **New `schemas/`**: recipe-v1.json (additionalProperties: false), status-v1.json, run-v1.json
+- **`scripts/figma-write.rb` updated**: supports `--recipe=FILE`, `--dry_run=true`, `--json`
+  - Four-layer pipeline: shape → semantic → compile → dry_run
+  - dry_run does not write to Figma by default; writing requires --confirm=true
+
+### Phase 11: heuristics knowledge base
+- **New `heuristics/`**: layout.yml, diff_attribution.yml, typography.yml, figma_pitfalls.md
+- **New `heuristics/recipes/`**: JSON/TOML examples + CASES.md (3 few-shot cases)
+
+### Phase 12: Skill recipe-ization
+- **SKILL.md v2**: state-machine routing table + recipe mode + four explicit prohibitions (CI-checkable)
+
+### Part Four: real-world evaluation framework
+- **New `datasets/`**: README (dataset tiering / version freezing / anonymization requirements) + EXPERIMENT_SOP.md (experiment red lines)
+- **New `schemas/run-v1.json`**: run-log schema (includes dataset_version, snapshot_hash, failure_layer)
+- **`.gitignore`**: datasets/private/ and datasets/holdout/ not committed to the repo
+
+### Tests
+- RSpec: **159 examples all green** (9 spec files, new status_machine_spec.rb with 48 examples)
+- minitest: **103 runs all green**
+- gemspec updated: packaging includes `schemas/*.json` and `heuristics/**/*`
+
+## v0.9.0 — Phases 4/5/6: Gemspec + Skill-ization + CI (Gem-ification completed)
+
+### Phase 4: Gemspec + local build verification
+- **New `ruby-figma-bridge.gemspec`**: includes `bin/`, `lib/`, `scripts/`, `config/mcp.example.toml`, `skills/`, README/CHANGELOG/LICENSE
+- **New `Rakefile`**: test/spec/build/install tasks
+- **New `LICENSE`** (MIT)
+- **New `Gemfile`**
+- **Verified**: `gem build` succeeds; after `gem install --local`, `ruby-figma-bridge --version` / `list` work normally
+- **`required_ruby_version >= 2.6`** (code verified compatible on both 2.6.10 and 4.0.9)
+
+### Phase 5: Skill files + skill export
+- **New `skills/ruby-figma-bridge/SKILL.md`**: When to use / When NOT / Prerequisites / Workflow / Command index / Iron rules (nine) / References / version alignment
+- **New `skills/ruby-figma-bridge/references/`** with four documents: sop.md, fidelity-checklist.md, layer-organization.md, troubleshooting.md
+- **New `lib/figma_bridge/skill_export.rb`**: export logic (refuses when files already exist without --force, never writes tokens, outputs file manifest)
+- **CLI gains `skill export` subcommand**: `ruby-figma-bridge skill export --to=PATH [--force]` (intercepted at the CLI layer, not routed through script dispatch)
+- **New `spec/skill_export_spec.rb`** (6 examples)
+
+### Phase 6: CI + release + docs
+- **New `.github/workflows/ci.yml`**: Ruby 3.1/3.2/3.3 matrix tests + gem build verification + syntax check + token leak scan
+- **New `.github/workflows/release.yml`**: tag push triggers RubyGems publishing
+- **README additions**: installation instructions (RubyGems/source/no-install), quick start, Skill installation
+
+### Tests
+- RSpec: **111 examples all green** (8 spec files)
+- minitest: **103 runs all green** (10 test files)
+
+## v0.8.2 — Phase 3: RSpec test suite (spec/)
+- **New `spec/` directory**: 7 RSpec spec files, **105 examples all green**
+  - `spec_helper.rb` + `.rspec` configuration
+  - `args_spec.rb` (8 examples): argument parsing, JSON coerce, bare flags
+  - `figma_url_spec.rb` (14 examples): design/branch/make/board/slides URL parsing
+  - `layer_lint_spec.rb` (30 examples): R1-R8 rules, strict mode, English naming, extract_xml fallback
+  - `session_diff_spec.rb` (11 examples): adds/deletes/changes / rebuild pairing / float tolerance / protocol blocks
+  - `mcp_client_spec.rb` (11 examples): mock server end-to-end, HTTP 401/500/bad JSON, protocol version env
+  - `pixel_diff_spec.rb` (7 examples): vips pixel diff (skipped when vips is unavailable)
+  - `config_spec.rb` (24 examples): TOML loading, six-level lookup priority, cfg_get compatibility
+- **New `run_specs.sh`**: runs RSpec via rbenv Ruby 4.0.9 (system Ruby 2.6.10 has no RSpec)
+- **New `Gemfile`**: preparation for the Phase 4 gemspec
+- **Compatibility verified**: all existing minitest tests are also all green under Ruby 4.0.9; the codebase is compatible with both versions
+- **Kept the `test/` minitest suite** (103 runs): dual test frameworks in parallel, minitest runs on 2.6.10, RSpec runs on 4.0.9
+
+## v0.8.1 — Phase 2: multi-level config lookup + doctor --json
+- **New `lib/figma_bridge/config.rb`**: multi-level configuration lookup (§4.3 contract)
+  - Lookup order: `--config=PATH` → `ENV["RUBY_FIGMA_BRIDGE_CONFIG"]` → `./.ruby-figma-bridge/mcp.toml` (project-level, searched upward from cwd) → `~/.config/figma-bridge/mcp.toml` (user-level) → `<project>/config/mcp.toml` (legacy compatibility) → gem-bundled `config/mcp.example.toml` (hint only)
+  - `Config.find` returns `[path, source_symbol]`; `Config.load_with_source` returns `[cfg, path, source]`
+  - When nothing is found, prints a friendly error message containing the full lookup order
+- **New `config/mcp.example.toml`**: gem-bundled example config (contains no real tokens)
+- **`figma.rb` wired to the new lookup**: `load_config` with no arguments uses the multi-level lookup; `connect` prints a warning when the example config is hit; `CONFIG_TOML/CONFIG_JSON` constants kept for backward compatibility
+- **`figma-doctor.rb` rewritten** (§4.4 contract):
+  - `--json` outputs a stable structure `{ok, checks:[{name,status,detail,hint}]}`
+  - Three status states: `pass` / `warn` (missing optional dependency gives a hint without failing) / `fail` (critical problem exits 1)
+  - New checks: rexml, node, playwright (missing → warn + fix-command hint)
+  - Prints the path and source (which level was hit) of the effective config file
+  - `--ping=true` adds a planKey check
+- **`args.rb` behavior change**: bare `--flag` (no `=value`) now parses as `true` (previously `nil`), supporting natural boolean switches such as `--json` and `--ping`; `--key=value` behavior unchanged
+- **Tests**: new `test_config_lookup.rb` (20 runs, covering six-level lookup priority / loading / error messages); `test_args.rb` adds bare-flag cases; full suite **103 runs all green** (10 test files)
+
+## v0.8.0 — Phase 1: directory restructure + CLI subcommand dispatch (first step of Gem-ification)
+- **Directory restructure**: `lib/*.rb` → `lib/figma_bridge/*.rb` (11 files moved), `lib/figma_bridge.rb` as the unified entry point
+- **New `lib/figma_bridge/version.rb`**: `RubyRubyFigmaBridge::VERSION = "0.8.0"`
+- **New `lib/figma_bridge/cli.rb`**: subcommand dispatch with short-name mapping (doctor/brief/lint/diff/write/version/snapshot/sync/skill → figma-* scripts), compatible with full script names
+- **New `bin/ruby-figma-bridge`**: executable entry point, adds `lib` to the load path, supports running `./bin/ruby-figma-bridge <subcommand>` directly
+- **`bin/ruby-figma` converted to a compatibility shim**: prints a deprecation warning then forwards to the new CLI; old command names (figma-doctor) are automatically converted to short names (doctor)
+- **Path fixes**: `CONFIG_TOML/CONFIG_JSON` in `figma.rb` changed from `../config/` to `../../config/` (due to `__dir__` depth change)
+- **CLI gains `list` command**: lists core subcommand mappings + all available commands
+- **Test updates**: require paths updated in 4 test files; the lib syntax check in `test_scripts.rb` expanded to `lib/figma_bridge/*.rb`; full suite **81 runs all green**
+- **README**: updated directory structure and usage examples; added a "Migrating from bin/figma to bin/ruby-figma-bridge" comparison table
+- **Execution plan**: `docs/execution-plan.md` (complete Gem-ification + Skill-ification execution plan, Phases 0-12 + three review parts)
+
+## v0.7.0 — Code review remediation (mcp_client/figma/brief/layer_lint/pixel_diff/session_diff/js_kit/doctor/write)
+- **mcp_client.rb**: non-2xx HTTP now throws McpError with the status code + first 500 chars of the body (no longer throwing JSON::ParserError that buries the real error); 200 with a non-JSON body also throws a friendly McpError; notify checks for 2xx otherwise warns; PROTOCOL_VERSION supports override via the `MCP_PROTOCOL_VERSION` environment variable; the SSE single-response assumption and connection non-reuse are both documented in comments
+- **figma.rb**: `whoami` unified unwrap (consistent return shape with raw/call); SESSION_TOOLS gains maintenance comments; ensure_session! recursive-safety comment (poll_video's tries/interval were already configurable, no change needed)
+- **brief.rb**: sparse detection changed to explicit field checks (`sparse_response?`, text hits no longer trigger false positives); metadata child node IDs reuse LayerLint parsing (`metadata_child_ids`, trailing explanatory text no longer interferes); sparse re-fetch adds progress output; screenshots support `screenshot_out` landing the PNG at the lib layer, with brief storing only path/size metadata (figma-brief script synchronized with the simplification)
+- **layer_lint.rb**: R2 adds same-prefix duplicate warn; R4/R5/R6 add English naming recognition (mask/dim/overlay/bg/background/modal); extract_xml adds a tag-start fallback and skips the <?xml?> declaration
+- **pixel_diff.rb**: alignment logic changed to "crop to the min size first, then embed" (the embed canvas is always >= the source image, eliminating boundary error ambiguity); results add `sample_count` and `mismatch_pixels`; vipsheader abstracted into `vipsheader_bin` for doctor reuse
+- **session_diff.rb**: pair_rebuilt indexes by [name,type], pairing goes from O(n*m) → O(n+m)
+- **js_kit.rb**: hex supports 3-digit color value expansion and documents that only #RGB/#RRGGBB are supported; shadow's catch changed to console.warn (no longer silently swallowing errors); bindPaint documents that only fills[0] SOLID is supported
+- **figma-doctor**: new vipsheader check (failure includes the install command)
+- **figma-write**: new write-operation confirmation gate — execution requires an explicit `--confirm=true` (the v0.6 safety model enforced at the code layer)
+- Tests add 8 cases (HTTP 401/500/bad JSON, protocol version env override, R2 duplicate prefix, English naming, extract_xml fallback, pixel_diff embed branch and sample count fields, sparse detection, metadata_child_ids, JS_KIT hex); full suite **81 runs all green**
+- Also fixed 4 previously mixed-in Arabic characters (comments in mcp_client/session_diff/figma-sync) and established a broad foreign-character scanning habit
+
+## v0.6.0 — Session snapshots and sync (figma-snapshot / figma-sync, human-AI collaboration safety model)
+- New `lib/session_diff.rb`: snapshot diff engine — matches and compares nodes by ID on name/type/x/y/w/h/hidden (float tolerance 0.01); unmatched nodes are paired by (name, type) to identify "rebuilt / re-cloned" (after pairing, the entire subtree is consumed together to avoid duplicate parent-child reporting; structural consistency is determined by subtree signature multiset comparison)
+- New `scripts/figma-snapshot.rb`: end-of-round snapshot, stores metadata XML + snapshot.json (timestamp / git commit / node stats) to `docs/snapshots/<nodeId>/<ts>/`, supports offline `--file` mode and optional screenshots
+- New `scripts/figma-sync.rb`: start-of-round comparison, outputs a "human modification report" (adds / deletes / changes / rebuilds); the `--deep=true` deep-thinking switch appends an "intent analysis hint block"; the report ends with a **mandatory safety protocol**: when requests like "apply to all relevant pages" are detected, produce the report first and let the user decide; before spreading, must ask "new frame (default) or overwrite the original"; write operations are forbidden without confirmation; user manual edits are never overwritten
+- New `test/test_session_diff.rb` (10 runs 54 assertions); full suite 67 runs all green; commands registered up to 27
+- Dogfooding demo complete loop: snapshot → simulated manual edit (note moved down 20px) → sync precisely detects `y: -425 → -405 (Δ+20)` → revert → sync reports "no changes detected"; demo report archived at `docs/snapshots/demo-sync-report.md`
+- SOP adds section 8 "Session snapshots and sync"
+
+## v0.5.1 — Pet status v5: figma-lint-driven compliance cleanup round (0 warn, zero visual regression)
+- Cleanup driven by the figma-lint dogfooding report: four student cards moved into the newly created `02_内容/学生卡片列表` section frame (pure grouping container, clipsContent=false); two modal pages' backgrounds re-cloned as whole frames and synchronized while preserving z-order; four default-named nodes renamed
+- Dual-tool acceptance: v5 screenshot and v4 screenshot **MD5 byte-identical** (zero visual regression); figma-lint recheck **0 error / 0 warn** (the remaining 17 info are all design-acceptable); addressable naming 94.9%→95.9%
+- Figma version archive `2435016526314246192`; polish log appends the v5 chapter (including the standard "lint finds issues → fix organization → pixel diff proves zero regression" loop and the section-frame clipsContent pitfall)
+
+## v0.5.0 — figma-lint: layer organization health-check command (first item of the execution report's next phase delivered)
+- New `lib/layer_lint.rb`: layer organization health-check engine — parses the get_metadata structure tree with REXML (auto-trims trailing explanatory text, skips hidden nodes), R1-R8 rules (section prefix / prefix z-order / default-name addressability / modal background clone frame / overlay z-order error / toast on top / text directly under root / empty frames), default names in background decoration areas downgraded to info, modal overlay naming exempt from R1, strict mode warn→error, markdown report (over-long names truncated)
+- New `scripts/figma-lint.rb`: online mode (connects to MCP) + offline `--file=` mode; exit code 1 when errors exist (CI gate); registered in `config/mcp.toml` skills (25 commands)
+- New `test/test_layer_lint.rb`: 20 runs 68 assertions, fixtures cover every rule + clean tree + strict + hidden nodes + trailing text trimming + offline mode; added to `run_tests.sh`, full suite 57 runs all green
+- Dogfooding: health check on the real page `809:2` (389 nodes) — 0 error / 8 warn / 17 info, report archived at `docs/lint/lint-report-809-2.md`; the warns are genuine compliance deviations (4 student cards missing the NN_ section prefix, default names Group 35863/Rectangle 19653/image 1 left over from the original draft)
+- Docs: README adds section 2.6 and updates the directory structure; SOP section 2 adds figma-lint; execution report section 5 marks this item complete
+
+## v0.4.2 — Execution report delivered: fidelity baseline + layer organization spec (experience abstracted → applied)
+- New `docs/execution-report-还原度与图层组织-2026-12.md`: v1-v4 cost analysis, 14-item fidelity failure-mode library (F1-F14), fidelity tier model (L1 exact / L2 semantic / L3 not restored), six layer-organization patterns, effectiveness metrics and next-phase suggestions (figma-lint / auto-layout comparison experiment / card componentization)
+- New `docs/layer-organization.md`: full layer-organization spec (numeric section prefixes, naming-as-address, frame-as-unit, standard modal page structure, z-order = append order, component instance boundaries, auto-layout priority, acceptance checks)
+- `docs/sop.md` upgraded to v0.5: new section 1 "Pre-work gate: reference image sampling + element comparison table", layer organization spec chapter, iron rules expanded to 12
+- `lib/fidelity.rb`: FIDELITY_CHECKLIST adds 5 items (pre-work gate, tiered fidelity acceptance, asset visual inspection, layer organization acceptance, post-change archiving), now 17 in total
+- `lib/js_kit.rb`: new `FB.byName/byNameAll` for name-based addressing; `test_bridge_flow.rb` adds 3 regression assertions; full test suite 37 runs all green
+
+## v0.4.1 — Pet status v4: dark theme redo + JS_KIT shadow silent-failure fix
+- Design redone to the dark theme per user confirmation (matching the reference image): list page rebuilt (white nav bar + dark landscape background + dark cards + surname avatars + mint-green pet names + diamond rank badges + gold coin counts + teal buttons); pet names / ranks / coin counts aligned with the reference image (RENO/谛听/焱虎/铠犬); pet images reuse this file's assets (fox-spirit series `647:456`, divine-beast series `36:352`/`36:312`/`36:257`); the two modal pages changed to whole-frame clone of the list page background + 50% mask + white modal color-picked from the reference image; add-coins modal bottom whitespace tightened (440→384); version `2435003310706716530`
+- **JS_KIT fix**: `FB.shadow` adds `blendMode:"NORMAL"` — in this environment effects validation throws on the entire block when this field is missing, and the old code wrapped it in try/catch causing shadows to fail silently; parameterized (n,a,y,r); new `FB.cloneInto` (cross-page clone attach)
+- New pitfalls documented: pet images normalized by visible size (different internal whitespace), pet images avoid pet names, ★ character baseline raised 5px, whole-frame clone used as modal background; build scripts archived at `docs/js/v4-rebuild-list.js` / `v4-rebuild-modals.js`; polish log appends the v4 chapter
+
+## v0.3.4 — Add-coins modal v3: toast embedded in the modal page, modal refined per the new reference image
+- Toast "输入值为空" changed from a standalone frame to being embedded above the add-coins modal page; modal redone (large title / centered info rows / input divider + coin suffix / amber quick amounts / dark green confirm); exchange page title restored to "宠物领养"
+- JS_KIT adds FB.centerText (async centered text, preventing a repeat of the not-awaited pitfall); docs append polish-log v3
+
+## v0.4.0 — Workflow optimization: hardening battle-tested experience into the bridge
+- New `lib/js_kit.rb` (JS_KIT): auto-injected via figma-write `--with_kit=1` — font fallback, relative coordinate correction, instance text masking, variable binding, pet asset lookup, all derived from the debug log
+- New `lib/brief.rb` + `figma-brief`: one command produces a design-to-code brief (sparse re-fetch / tokens / code_connect / screenshot landing / asset inventory)
+- New `figma-version` (save_file_version archiving), `figma-doctor` (environment self-check, --ping includes the MCP handshake)
+- figma-write supports `--code_file` external JS
+- New `docs/sop.md` standard workflow + 8 iron rules; new `test/test_bridge_flow.rb`; tests 37 runs all green
+
+## v0.3.3 — Polished "养宠情况" v2 per the reference image
+- File `vHbPOtgfVGZVSShzW8U6pk` page `809:2` redone as a light theme (parchment background bound to a variable + white cards with shadow + bright green buttons), all 6 frames closely matching the reference image, version `2434969436309615582`
+- New `docs/polish-log-养宠情况-v2.md`: per-frame comparison table, three failure modes and the correct way for variable binding, three rounds of pet image screening, coordinate iron rule, v3 to-do list
+
+## v0.3.2 — Detailed real-world debugging record
+- New `docs/debug-log-养宠情况-2026-12.md`: staged record of the asset inventory, 7 failures with complete errors and root causes (font unloadable / 64KB return limit / 60s budget, await syntax, \n escaping, text inside instances not deletable/editable, parent-child double coordinate offset, wrongly selected ripple image), fix techniques, and an 8-item to-fix detail list
+
+## v0.3.1 — Real-world: added the "养宠情况" design to the 星萌宠 file
+- Created the page "08_养宠情况（新增）" in the target file `vHbPOtgfVGZVSShzW8U6pk`; all 6 artboards reuse the file's original assets (background / pet portraits / coins / rank icons / modal decorations) and 星动力 UI tokens, version archived
+- Detailed process, nodeId comparison table, and pitfall conclusions in `docs/practice-养宠情况.md` (fonts cannot be guessed, parent-child coordinate offsets, instance text masking/replacement, assets must be selected by rendered result)
+
+## v0.3.0 — Fidelity and TOML configuration
+- Config migrated from `config/mcp.json` to `config/mcp.toml` (aligned with Codex `config.toml`'s `[mcp_servers.figma]` style), depending on the pure Ruby gem `toml-rb` (`gem install --user-install toml-rb`)
+- New `lib/pixel_diff.rb`: pixel diff via the system vips CLI (auto scale-align → float subtract → mask-based mismatch ratio → heatmap), intermediate results use the `.v` format to prevent clipping
+- New commands `figma-diff` (single-image comparison) and `figma-verify` (multi-breakpoint / multi-state screenshots + diff + markdown acceptance report)
+- New `lib/fidelity.rb`: FIDELITY_CHECKLIST (distilled from the Figma official figma-design-to-code/figma-use skills and the OpenAI Codex frontend workflow), shared by figma-design-to-code's brief and acceptance report
+- `figma-design-to-code` upgraded: calls carry `skillNames="figma-design-to-code"`; after detecting a sparse response, batch re-fetches high-fidelity context per child node
+- New `test/test_config.rb`, `test/test_pixel_diff.rb`; `test_scripts.rb` adds an ARGS anti-freeze regression; all 30+ cases pass
+- New `docs/research-notes.md` (research process and conclusions, pitfall records)
+
+## v0.2.0 — Full capabilities unlocked
+- New 9 commands: figma-new-file / figma-gen-image / figma-gen-icon / figma-diagram / figma-export-video / figma-weave / figma-shaders / figma-plugins / figma-skill
+- `lib/figma.rb` adds 30+ methods covering all 60 connector tools (including weave_*, the shader library, the generative plugin library, custom skill, export_video polling)
+- When weave is unbound, output binding guidance; paid calls (AI credits / Weave credits) are annotated in the scripts and quoted for confirmation before run (ack_cost)
+- Real-world demo file: https://www.figma.com/design/eiTf4wWE40s1ob75mWv3WW (deletable)
+
+## v0.1.0 — Initial version
+- `bin/ruby-figma` unified CLI, `lib/` (MCP client / URL parsing / session / args), 10 basic commands, mock MCP server end-to-end tests
+
+---
+
+# 中文版
+
+# CHANGELOG
+
+## v0.12.3 — 文档双语化（先英语版，后中文版）
+
+- **文档**：15 个 Markdown 文档全部加上完整英文翻译；每个文件结构为英文版 → `---` → `# 中文版` → 原中文（逐字节保留）
+- **SKILL.md**：YAML front matter 逐字节保持不变
+- **release.yml**：修复 release notes 提取正则（标题格式为 `## v?X.Y.Z`），GitHub Release 正文不再退化为 "See CHANGELOG.md."
+
 ## v0.12.2 — SKILL front matter 修复与 README 完善
 
 - **SKILL.md**：修复 YAML front matter 解析错误（description 折为单行、`requires` 值加引号），

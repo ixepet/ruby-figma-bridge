@@ -55,7 +55,7 @@ jobs:
           ruby -e '
             version = ENV.fetch("GITHUB_REF_NAME").delete_prefix("v")
             text = File.read("CHANGELOG.md")
-            section = text[/^## \[?#{Regexp.escape(version)}\]?[^\n]*\n(.*?)(?=^## \[?|\z)/m, 1].to_s.strip
+            section = text[/^## v?\[?#{Regexp.escape(version)}\]?[^\n]*\n(.*?)(?=^## |\z)/m, 1].to_s.strip
             body = section.empty? ? "See CHANGELOG.md." : "## What changed\n\n#{section}\n"
             body += "\n## Install\n\n```ruby\ngem \"ruby-figma-bridge\", \"#{version}\"\n```\n"
             File.write("release-notes.md", body)

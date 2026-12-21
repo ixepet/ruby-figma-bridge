@@ -4,6 +4,162 @@ description: Use when the user provides a Figma URL, asks for design-to-code, pi
 requires: "ruby-figma-bridge >= 0.9, < 1.0"
 ---
 
+# ruby-figma-bridge Skill (v2 — Recipe-Based)
+
+> v2 changes (Phase 12): state-machine routing + recipe compiler + explicit prohibition list.
+> Weak models route by the status field and must not plan freely.
+
+## State-Machine Routing (Core)
+
+All commands with `--json` return a unified format:
+
+```json
+{
+  "status": "DONE | NEEDS_FIX | NEEDS_CONFIRM | BLOCKED",
+  "code": "STABLE_CODE",
+  "message": "面向人的描述",
+  "next_action": "建议的下一条命令",
+  "evidence": ["证据文件路径"]
+}
+```
+
+**Routing rules (follow strictly, do not plan freely):**
+
+| status | Behavior |
+|---|---|
+| `DONE` | Read the result, proceed to the next stage |
+| `NEEDS_FIX` | Execute the fix per `next_action`, or generate a recipe from `top_regions` |
+| `NEEDS_CONFIRM` | **Stop, ask the user for confirmation**, continue only after confirmation is received |
+| `BLOCKED` | **Stop, troubleshoot the issue per `message`**, do not retry |
+
+## Recipe Mode (Recommended Way to Perform Write Operations)
+
+The model **never hand-writes Figma JS**; it only fills in declarative recipes:
+
+```json
+{
+  "schema_version": "1",
+  "ops": [
+    {"op": "set_text", "target": "按钮/更换底", "value": "更换"},
+    {"op": "set_fill", "target": "卡片/背景", "hex": "#F5F1E8"},
+    {"op": "move", "target": "学生卡片/张小明", "dx": 0, "dy": 12}
+  ]
+}
+```
+
+Supported ops: `set_text`, `set_fill`, `move`, `resize`, `cover_text`, `clear_text`, `clear_fill`.
+
+```bash
+# Step 1: dry_run 预览（不写 Figma）
+ruby-figma-bridge write "<url>" --recipe=fix.json --dry_run=true
+
+# Step 2: 确认后写入
+ruby-figma-bridge write "<url>" --recipe=fix.json --confirm=true
+```
+
+TOML format is also supported (syntactic sugar for humans writing by hand; models output JSON by default):
+
+```toml
+schema_version = "1"
+
+[[ops]]
+op = "set_text"
+target = "按钮/更换底"
+value = "更换"
+```
+
+## When to use
+
+- The user pastes a Figma URL and asks to reproduce the design, generate code, edit the design, run a health check, or perform acceptance
+- Pixel-level comparison between the design mockup and the rendered image is needed (diff)
+- Layer-organization health check is needed (lint R1-R8)
+- Session snapshot / differential sync is needed (snapshot/sync)
+- Writing back to Figma is needed (write; recipe mode recommended)
+
+## When NOT to use
+
+- Only static images are needed, with no Figma file operations involved
+- Paid generation capabilities (generate_image/weave) where the user has not confirmed the price quote
+
+## Prerequisites
+
+```bash
+ruby-figma-bridge doctor --json
+# 读取 {ok, checks:[{name,status,detail,hint}]}
+# status="fail" 的项必须先修复
+```
+
+## Workflow (State-Machine Driven)
+
+### Design reproduction loop
+
+```
+brief → 实现 → screenshot → diff --json → [status 路由] → version
+```
+
+1. `ruby-figma-bridge brief <url> --out_dir=brief-out` — generate the brief
+2. Implement according to the brief
+3. `ruby-figma-bridge diff --design=a.png --render=b.png --json`
+4. Read `status`: `DONE` → archive; `NEEDS_FIX` → read `top_regions` and generate a recipe to fix
+5. `ruby-figma-bridge version <url> --title="v1"`
+
+### Design-editing loop (recipe mode)
+
+```
+snapshot → sync --json → [status 路由] → write --recipe --dry_run → 确认 → write --recipe --confirm → version
+```
+
+## Command index
+
+| Intent | Command | Read (JSON fields) | Next |
+|---|---|---|---|
+| Environment self-check | `ruby-figma-bridge doctor --json` | `ok`, `checks[].status` | Fix failing items per hint |
+| Generate brief | `ruby-figma-bridge brief <url> --out_dir=DIR` | `brief_v2.layout_skeleton` | Implement per the skeleton |
+| Layer organization lint | `ruby-figma-bridge lint <url> --json` | `status`, `issues` | Fix organization on NEEDS_FIX |
+| Pixel diff | `ruby-figma-bridge diff --design=a --render=b --json` | `status`, `top_regions` | Generate recipe on NEEDS_FIX |
+| Recipe preview | `ruby-figma-bridge write <url> --recipe=f.json --dry_run=true` | `status`, `ops_preview` | Remove dry_run after confirmation |
+| Recipe write | `ruby-figma-bridge write <url> --recipe=f.json --confirm=true` | `status` | Screenshot + version |
+| End-of-round snapshot | `ruby-figma-bridge snapshot <url>` | — | Wait for user modifications |
+| Start-of-round sync | `ruby-figma-bridge sync <url> --json` | `status`, `modified` | Ask the user on NEEDS_CONFIRM |
+| Archive | `ruby-figma-bridge version <url> --title="..."` | — | Next round |
+| Skill export | `ruby-figma-bridge skill export --to=PATH` | File manifest | Use in the Agent |
+
+## Iron rules (nine iron rules)
+
+1. **User manual modifications have the highest priority; AI never overwrites them**
+2. **Produce a report before spreading; ask "create a new frame or overwrite the original image", default to new frame**
+3. **Every write operation requires explicit user confirmation** (`--confirm=true`)
+4. **Paid capabilities (generate_image/weave): quote and confirm first**
+5. **Temporary asset URLs must be downloaded locally; writing them into code is forbidden**
+6. **Before starting work, reference images must be sampled and measured, and an element mapping table must be output**
+7. **After changes, always take a screenshot for visual inspection and archive**
+8. **Wrapping in try/catch does not mean safe; it may fail silently**
+9. **Naming is addressing; renaming equals changing the interface**
+
+## Explicit Prohibitions (CI-checkable)
+
+- **Do not call raw MCP tools directly** — always go through the ruby-figma-bridge CLI
+- **Do not freely write Figma JS** — use recipe mode (the `--code_file` escape hatch is retained for complex scenarios)
+- **Do not overwrite user manual modifications** — when sync detects changes, it must report first
+- **Paid capabilities require confirmation first** — generate_image/weave require user confirmation of the quote
+
+## References
+
+- `references/sop.md` — Detailed standard workflow description
+- `references/fidelity-checklist.md` — Fidelity acceptance checklist
+- `references/layer-organization.md` — Layer organization specification
+- `references/troubleshooting.md` — Common issue troubleshooting
+
+## Version Alignment
+
+```
+requires: ruby-figma-bridge >= 0.9, < 1.0
+```
+
+---
+
+# 中文版
+
 # ruby-figma-bridge Skill (v2 — 配方化)
 
 > v2 变更（Phase 12）：状态机路由 + recipe 编译器 + 明确禁止清单。

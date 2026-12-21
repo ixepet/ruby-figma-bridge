@@ -1,3 +1,76 @@
+# Error Code Registry
+
+> This file is generated from the REGISTRY in `lib/figma_bridge/error_codes.rb`; the two must be kept in sync.
+> Iron rule: **only add codes, never delete old ones**. CI checks that every new code is registered.
+
+## Environment / Configuration
+
+| Code | Description | Default next_action |
+|---|---|---|
+| `CONFIG_NOT_FOUND` | Configuration file not found | `run ruby-figma-bridge doctor --json` |
+| `CONFIG_INVALID` | Malformed configuration file | `run ruby-figma-bridge doctor --json` |
+| `MCP_CONNECT_FAILED` | MCP connection failed | `run ruby-figma-bridge doctor --ping=true` |
+| `MCP_PROTOCOL_ERROR` | MCP protocol error | `run ruby-figma-bridge doctor --json` |
+
+## Arguments / Input
+
+| Code | Description | Default next_action |
+|---|---|---|
+| `INVALID_ARGS` | Invalid arguments | `run ruby-figma-bridge help` |
+| `URL_PARSE_ERROR` | Failed to parse the Figma URL | Check the URL format |
+| `FILE_NOT_FOUND` | File does not exist | Check the file path |
+
+## Schema Validation (Part 3)
+
+| Code | Description | Default next_action |
+|---|---|---|
+| `SCHEMA_INVALID` | JSON Schema validation failed | Fix the input per the reported error field/rule |
+| `UNSUPPORTED_SCHEMA_VERSION` | Unsupported schema_version | Upgrade the CLI or convert the input |
+| `INVALID_RECIPE` | Malformed recipe | Refer to schemas/recipe-v1.json |
+| `RECIPE_COMPILE_ERROR` | Recipe compilation failed | Check the recipe's ops and targets |
+
+## Business Gates
+
+| Code | Description | Default next_action |
+|---|---|---|
+| `WRITE_NOT_CONFIRMED` | Write operation not confirmed | Add `--confirm=true` after the user confirms |
+| `DIFF_THRESHOLD_EXCEEDED` | Pixel diff exceeds the threshold | Inspect the heatmap and fix the visual differences |
+| `LINT_HAS_ERRORS` | Layer lint reports errors | Fix the organization issues in the lint report |
+| `SYNC_NEEDS_CONFIRM` | sync detected changes that need confirmation | Review the «Human Changes Report» and confirm |
+| `PROTOCOL_BLOCK` | Safety protocol block (spread request) | Ask the user: create a new frame or overwrite? |
+
+## Recipe Semantic Validation
+
+| Code | Description | Default next_action |
+|---|---|---|
+| `TARGET_NOT_FOUND` | recipe target node does not exist | Check the target path in the recipe |
+| `TARGET_OUT_OF_SCOPE` | target is outside the current snapshot scope | Keep targets within the current snapshot |
+| `INVALID_COLOR` | Invalid color value | Use the #RGB or #RRGGBB format |
+
+## Evaluation (Part 4)
+
+| Code | Description | Owning layer |
+|---|---|---|
+| `BRIEF_INCOMPLETE` | Brief information incomplete | CLI |
+| `MODEL_HALLUCINATION` | Model hallucination | model |
+| `SCHEMA_INVALID` | Schema validation failed | schema |
+| `DIFF_MISATTRIBUTED` | Diff attribution inaccurate | heuristics |
+| `RENDER_ENV_DIFF` | Rendering environment difference | CLI |
+| `WRITE_BLOCKED` | Write operation blocked | CLI |
+| `CONTEXT_OVERFLOW` | Context overflow | model |
+| `TOOL_UNSTABLE` | Tool unstable | CLI |
+
+## Generic
+
+| Code | Description | Default next_action |
+|---|---|---|
+| `INTERNAL_ERROR` | Internal error | `run ruby-figma-bridge doctor --json` |
+| `NOT_IMPLEMENTED` | Feature not yet implemented | Check the CHANGELOG |
+
+---
+
+# 中文版
+
 # 错误码注册表
 
 > 本文件由 `lib/figma_bridge/error_codes.rb` 的 REGISTRY 生成，二者需同步更新。

@@ -1,3 +1,57 @@
+# Research Notes: Claude Code / Codex Figma Operation Patterns & Design-Fidelity Conclusions
+
+> Process record, 2026-12. Sources investigated: Figma official MCP server docs and the `figma/mcp-server-guide` GitHub repo (skills source code),
+> OpenAI official docs (Codex Figma use-cases / frontend prompt guide / blog), and community best-practice articles.
+
+## 1. Research Process
+
+1. Searched and read Figma official docs: the full MCP server tool table (60 tools), remote vs. desktop servers,
+   and registration via `claude mcp add` / codex `config.toml [mcp_servers]`.
+2. Pulled the official skills source directly from `github.com/figma/mcp-server-guide`:
+   `figma-design-to-code/SKILL.md` (core fidelity rules), `figma-use/SKILL.md` (418 lines, write operations / self-correction rules),
+   `figma-code-connect/SKILL.md` (528 lines, Code Connect workflow).
+3. Read OpenAI official docs: `developers.openai.com/codex/use-cases/figma-designs-to-code`,
+   `frontend-designs` (Playwright multi-viewport screenshot comparison), `api/docs/guides/frontend-prompt` (frontend fidelity "do not" list).
+4. Hands-on validation on this machine: create a demo file → draw a card with `use_figma` → generate a vector icon with `generate_vector_illustration` →
+   `get_design_context` (auto-detects SVG assets) → `get_screenshot` (inline base64) → `save_file_version`.
+   weave_* returned "must first bind at app.weavy.ai/connect/figma" in practice.
+
+## 2. Claude Code / Codex Operation Patterns (Conclusions)
+
+| Dimension | Pattern |
+|---|---|
+| Connection | Register once via config (`claude mcp add` / codex `config.toml` + `bearer_token_env_var` + `codex mcp login`); locally the desktop `127.0.0.1:3845` works without a token |
+| Targeting | Parse fileKey/nodeId from the URL; the desktop server follows the current selection |
+| Workflow | Skills fix the order: load the skill first → `create_session` → thread the sessionId through → call tools per the skill |
+| Context | Fetch everything in one pass: `get_design_context` (reference code + screenshot + assets) + `get_variable_defs` + `get_code_connect_map` + `get_metadata` (build a map first for large files) |
+| Fidelity keys | **Screenshots are visual targets** (never treated as assets); sparse responses must be back-filled per child node in batches; absolute positioning → native layout; Code Connect nodes must directly reuse components; download all assets locally, never change the SVG root width/height; after implementing, use a browser (Codex uses Playwright) to screenshot at **multiple viewports / states** and pixel-compare against the design, iterating until matching |
+| Loop | design→code→rendered screenshot→compare→fix, repeated per frame / breakpoint / state; before delivery, a real render must have been visually confirmed against the design |
+
+## 3. Fidelity Conclusions — codified as FIDELITY_CHECKLIST in `lib/fidelity.rb`
+
+1. First-pass AI fidelity is typically 85–90%; the last 10–15% (breakpoints, corner radii, shadows, RTL) requires manual / pixel-level verification;
+2. Always use the screenshot as the visual target for two-image comparison (we use `figma-diff` / `figma-verify` + vips for pixel-level checks, playing the role of Playwright);
+3. Accept each breakpoint / state separately; never review only the desktop default state;
+4. Cross-check assets in four places (local file / design slot / call site / rendered geometry); a single misplacement is a FAIL;
+5. Verify only the current scope; record out-of-scope deviations without fixing them;
+6. For large files, run `get_metadata` first to build a structure map, then pull nodes on demand to avoid truncation.
+
+## 4. Engineering Conclusions From This Round (Pitfall Log)
+
+- gem install: the system gem dir is not writable → `gem install --user-install toml-rb` (pure Ruby, compatible with Ruby 2.6);
+  `ruby-vips` would not install (ffi requires Ruby ≥ 3.0), but the system already has the `vips` CLI 8.19 → pixel diff calls the CLI directly;
+- vips pitfalls: ① saving intermediate results as PNG truncates them back to uchar, distorting float diffs → use the native `.v` format for intermediates;
+  ② subtract on integer formats clamps to the range (black minus white = 0) → `cast float` first; ③ `bandjoin` takes only two inputs →
+  single-band to 3-band uses `colourspace x srgb`, dropping alpha uses `flatten`; ④ the `relational_const` enums are
+  `more/moreeq`, not `greater`; ⑤ `vips header` does not exist → use the `vipsheader` binary to read dimensions;
+- TOML pitfall: a top-level array `tools = [...]` written after `[skills]` gets absorbed into the skills table → top-level keys must precede all `[table]` sections;
+- Project path contains spaces (`Lenovo 1To`) → all shell invocations must quote with Shellwords (covered in tests);
+- The CLI entry needs `ARGS.merge!` → ARGS must not be `.freeze` (a regression test was added).
+
+---
+
+# 中文版
+
 # 研究记录：Claude Code / Codex 的 Figma 操作模式 & 设计还原度结论
 
 > 过程记录，2026-12。调研对象：Figma 官方 MCP server 文档与 `figma/mcp-server-guide` GitHub 仓库（skills 源码）、

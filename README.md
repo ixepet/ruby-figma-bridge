@@ -1,3 +1,307 @@
+# ruby-figma-bridge — A Figma MCP Ruby Bridge Toolkit
+
+[![Gem Version](https://badge.fury.io/rb/ruby-figma-bridge.svg)](https://badge.fury.io/rb/ruby-figma-bridge)
+[![CI](https://github.com/ixepet/ruby-figma-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/ixepet/ruby-figma-bridge/actions/workflows/ci.yml)
+[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
+
+> Goal: replicate how Claude Code / Codex operate Figma, and bake that logic into a reusable
+> set of local Ruby scripts, closing the gap between Figma MCP and local CLI workflows,
+> scripted processes, and fidelity verification.
+
+## Installation
+
+### Install from RubyGems
+
+```bash
+gem install ruby-figma-bridge
+ruby-figma-bridge doctor
+```
+
+### Install from source
+
+```bash
+git clone https://github.com/ixepet/ruby-figma-bridge.git
+cd ruby-figma-bridge
+gem build ruby-figma-bridge.gemspec
+gem install --local ./ruby-figma-bridge-*.gem
+```
+
+### Run directly from source (no install)
+
+```bash
+./bin/ruby-figma-bridge doctor
+./bin/ruby-figma-bridge list
+```
+
+### Install the Skill into an agent directory
+
+```bash
+ruby-figma-bridge skill export --to=~/.claude/skills/ruby-figma-bridge
+# 或
+ruby-figma-bridge skill export --to=.agents/skills/ruby-figma-bridge
+```
+
+## Quick Start
+
+```bash
+# 1. 环境自检
+ruby-figma-bridge doctor --json
+
+# 2. 配置（首次运行会提示创建）
+#    项目级: ./.ruby-figma-bridge/mcp.toml
+#    用户级: ~/.config/figma-bridge/mcp.toml
+#    参考: config/mcp.example.toml
+
+# 3. 生成设计 brief
+ruby-figma-bridge brief "https://www.figma.com/design/KEY/F?node-id=1-2" --out_dir=brief-out
+
+# 4. 图层体检
+ruby-figma-bridge lint "https://www.figma.com/design/KEY/F?node-id=1-2"
+```
+
+## 1. How Competitors Operate Figma (Research Findings)
+
+### Claude Code
+- **Register an MCP server** (pick one; the configuration persists)
+  ```bash
+  claude mcp add --transport http figma https://mcp.figma.com/mcp            # 远程（OAuth 浏览器登录）
+  claude mcp add --transport http figma-desktop http://127.0.0.1:3845/mcp   # 本地桌面（Dev Mode 里启用 MCP server）
+  ```
+- **Official Figma skills codify the workflow**: `figma-design-to-code` (must be loaded before calling
+  `get_design_context`), `figma-use` (write operations via `use_figma`), `figma-code-connect`, `figma-create-new-file`.
+- **Typical design-to-code loop**: paste a node link → `get_design_context` (reference code + screenshot + asset URLs,
+  Code Connect by default) + `get_variable_defs` (design tokens) + `get_code_connect_map` (mapped components must
+  reuse their code implementation) → adapt to the project's existing components/tokens → `download_assets` to pull
+  assets into the local project → visual comparison against the design screenshot in a browser → iterate.
+- **Hard rules**: URLs are auto-parsed into fileKey/nodeId (`node-id=1-2` → `1:2`; branch links take the branchKey;
+  `/make/` links default to node `0:1`); large nodes return metadata only by default — code requires `forceCode`;
+  Figma ephemeral asset URLs must never be written into code; screenshots exclude nothing by default.
+
+### Codex
+- **Registration** (`~/.codex/config.toml`, equivalent to Claude's setup)
+  ```toml
+  [mcp_servers.figma]
+  url = "https://mcp.figma.com/mcp"
+  bearer_token_env_var = "FIGMA_OAUTH_TOKEN"
+  http_headers = { "X-Figma-Region" = "us-east-1" }
+  ```
+  Or `codex mcp add figma --url https://mcp.figma.com/mcp`, then `codex mcp login figma` to complete OAuth.
+- Shares the **same Figma MCP tools and skills** with Claude Code; additionally, Codex↔Figma has official
+  two-way integration (design-to-code / code-to-design).
+- **Code Connect**: write local `.figma.ts` template files and publish them with `npx figma connect publish`;
+  on the agent side, `get_code_connect_suggestions` → **human confirmation** → `send_code_connect_mappings` to save the mappings.
+
+### Shared operating logic (i.e., "their way")
+1. **JSON-RPC 2.0 calls over MCP HTTP(SSE)**; servers are registered in config files — configure once, use for a long time;
+2. **URL-driven targeting**: fileKey + nodeId locate a node precisely (the desktop server follows the current selection instead);
+3. **Skills codify the call order and checks** (load guidance first, then call tools; assets must land locally; compare screenshots after implementation);
+4. **Fetch the full design context in one pass**: structured reference code + screenshot + variable tokens + Code Connect mappings + asset download URLs + interaction/motion context;
+5. **Two-way loop**: design→code (the flow above), code→design (`html_to_figma` / `send_code_to_figma`), comment review, and version saving.
+
+## 2. Current State and Gap Analysis
+
+**Status quo**: Figma MCP exposes 60 tools that must be called one by one with hand-assembled parameters.
+
+**Existing capabilities (some already ahead of competitors)**: two-way read/write — `use_figma` (Plugin API writes to Figma),
+`html_to_figma`, `send_code_to_figma` (three import modes: git/github/upload), `generate_figma_design` (web capture into Figma);
+comment read/write and resolve, version saving via `save_file_version`, branching via `create_branch`, libraries and guidelines,
+`get_interaction_context` / `get_motion_context` (interaction and motion context), weave workflows, generative plugins and shaders.
+
+**Gaps (what this toolkit fills)**:
+
+| Gap | Competitor approach | This toolkit's answer |
+|---|---|---|
+| Tool parameters hand-assembled on every call; no configurable MCP client | Register once via `config.toml` / `.mcp.json` / `claude mcp add` | `config/mcp.toml` + `lib/mcp_client.rb` (standard MCP Streamable-HTTP client) |
+| URLs require manual parsing of fileKey/nodeId | Built-in parsing rules (incl. branch/make) | `lib/figma_url.rb` (rules match the official docs, with unit tests) |
+| sessionId must be threaded through every call by hand | Server-side session management | `FigmaSession` equivalent: `create_session` once, auto-injected into all file-scoped tools (`lib/figma.rb`) |
+| Ephemeral URLs/screenshots returned by the server cannot be saved directly | A local CLI can simply curl them to disk | Screenshots force `enableBase64Response` and decode to local PNGs; the assets script turns ephemeral URLs into curl commands |
+| Call order lives in memory; easy to miss tokens/code-connect/assets | Skills enforce the flow | Each `scripts/*.rb` command = one skill's full workflow (the design-to-code main flow pulls all 5 context types in one pass) |
+| Assets are hard to land in the project directory | `download_assets` + local save | `figma-assets.rb` collects download URLs and generates batch curl commands |
+
+## 3. Directory Structure
+
+```
+figma-bridge/
+├── bin/
+│   ├── ruby-figma-bridge                # ★ 新 CLI 入口（v0.8+）：ruby-figma-bridge <subcommand> [url] [--key=value ...]
+│   └── figma                       # 【已废弃】兼容 shim，转发到 ruby-figma-bridge
+├── run_tests.sh                    # minitest 套件（Ruby 2.6.10）
+├── run_specs.sh                    # ★ RSpec 套件（rbenv Ruby 4.0.9）
+├── Gemfile                         # ★ gem 依赖声明（Phase 4 准备）
+├── config/
+│   ├── mcp.toml                  # 本地配置（旧版位置，向后兼容；推荐改用 ./.ruby-figma-bridge/mcp.toml）
+│   └── mcp.example.toml          # ★ 示例配置（gem 自带，含全部字段说明，不含真实 token）
+├── lib/
+│   ├── figma_bridge.rb             # 统一入口：require "figma_bridge"
+│   └── figma_bridge/
+│       ├── version.rb              # gem 版本号
+│       ├── cli.rb                  # ★ CLI 子命令分发（短名→脚本映射）
+│       ├── config.rb               # ★ 多级配置查找（--config > ENV > ./.ruby-figma-bridge/ > ~/.config/ > 旧版兼容）
+│       ├── mcp_client.rb           # MCP Streamable-HTTP 客户端（JSON-RPC + SSE + Mcp-Session-Id + Bearer）
+│       ├── figma_url.rb            # 官方 URL 解析规则（fileKey/nodeId/branch/make）
+│       ├── args.rb                 # 命令行参数解析（裸参=url，--key=value 覆盖 ARGS，值自动 JSON 解析）
+│       ├── util.rb                 # 从 MCP 返回捞 base64 / 收集下载 URL
+│       ├── fidelity.rb             # ★还原度规则清单 FIDELITY_CHECKLIST（官方 skill + Codex 工作流 + v1-v4 实战蒸馏）
+│       ├── layer_lint.rb           # ★图层组织体检引擎（R1-R8 规则，docs/layer-organization.md 的可执行化）
+│       ├── session_diff.rb         # ★会话快照差异引擎（人类修改检测，figma-sync 的核心）
+│       ├── pixel_diff.rb           # ★vips CLI 像素 diff（.v 中间格式防裁剪，输出热力图 + 不一致占比）
+│       ├── brief.rb                # brief 生成逻辑
+│       ├── js_kit.rb               # ★Figma Plugin API JS 工具包（写操作注入）
+│       └── figma.rb                # 高层 client：自动 session + 60 个工具方法 + TOML 配置 + 连接错误提示
+├── scripts/                        # 每个脚本 = 官方一个 skill / 一个常用工作流（也可直接 ruby scripts/xxx.rb 改 ARGS 跑）
+│   ├── figma-pages.rb              # 列顶层页面（get_metadata 不传 nodeId）
+│   ├── figma-inspect.rb            # 节点结构树，钻取子节点
+│   ├── figma-design-to-code.rb     # ★主流程：skillNames+sparse补拉+design_context+tokens+code_connect+screenshot → brief（含 checklist）
+│   ├── figma-tokens.rb             # 导出设计 token（扁平表，可转 tokens.css/json）
+│   ├── figma-assets.rb             # 下载节点资产（导出图/原始位图/SVG），生成 curl 落地命令
+│   ├── figma-screenshot.rb         # 高清截图（base64→本地 PNG），用于实现后视觉对比
+│   ├── figma-comments.rb           # 评论拉取/按节点过滤/标记解决
+│   ├── figma-code-connect.rb       # Code Connect：已有映射/建议/保存（对应 figma-code-connect）
+│   ├── figma-write.rb              # use_figma 写操作模板（对应 figma-use）
+│   ├── figma-sync-code.rb          # 代码→Figma：html_to_figma 自包含 HTML 转图层
+│   ├── figma-new-file.rb           # 新建文件（planKey 自动从 whoami 选）
+│   ├── figma-gen-image.rb          # ★AI 文生图进文件（消耗 Figma AI credits）
+│   ├── figma-gen-icon.rb           # ★AI 文生矢量图标/插画（credits），自动抽 SVG asset
+│   ├── figma-diagram.rb            # Mermaid → FigJam 图（可自动新建 board）
+│   ├── figma-export-video.rb       # 动画关键帧 → MP4，自动轮询 jobId
+│   ├── figma-weave.rb              # ★Weave 全家桶：工具/模型/工作流/报表（付费需 --ack_cost 确认）
+│   ├── figma-shaders.rb            # Shader 库管理（fill/effect）
+│   ├── figma-plugins.rb            # 生成式插件库管理
+│   ├── figma-skill.rb              # 创建个人 Custom Skill（先预览，--yes 确认）
+│   ├── figma-diff.rb               # ★像素 diff：设计截图 vs 渲染截图 → 热力图 + 不一致占比
+│   ├── figma-verify.rb             # ★还原度验收流水线：多断点截图 + 逐个 diff + markdown 验收报告
+│   ├── figma-lint.rb               # ★图层组织体检：R1-R8 规则检查结构树，markdown 报告，error 时退出码 1（CI 门禁）
+│   ├── figma-snapshot.rb           # ★轮末快照：metadata + 时间戳 + git commit → docs/snapshots/
+│   └── figma-sync.rb               # ★轮初对照：输出«人类修改报告»，--deep 深思考开关，强制安全协议（永不覆盖用户修改）
+├── test/                           # minitest：10 个文件，103 runs
+│   ├── test_url.rb / test_args.rb / test_mcp_client.rb / test_config.rb / test_config_lookup.rb / test_pixel_diff.rb / test_bridge_flow.rb / test_layer_lint.rb / test_session_diff.rb / test_scripts.rb
+├── spec/                           # ★ RSpec：7 个文件，105 examples（Phase 3）
+│   ├── spec_helper.rb / args_spec.rb / figma_url_spec.rb / layer_lint_spec.rb / session_diff_spec.rb / mcp_client_spec.rb / pixel_diff_spec.rb / config_spec.rb
+├── docs/research-notes.md          # 调研过程、CC/Codex 还原度结论、踩坑记录
+├── docs/sop.md                     # ★标准工作流 v0.5（动工前采样门禁 + 图层组织规范 + 12 条铁律）
+├── docs/layer-organization.md      # ★图层组织规范（figma-lint 的规则出处）
+├── docs/execution-report-*.md      # ★经验抽象与应用执行报告（还原度底线 + 图层组织）
+├── docs/lint/                      # figma-lint 犬食报告与元数据存档
+├── docs/snapshots/                 # ★会话快照（figma-snapshot 输出）与 sync 演示报告
+└── CHANGELOG.md
+```
+
+## 4. Usage
+
+**0. Dependencies**: Ruby ≥ 2.6; the pure-Ruby gem `toml-rb` (`gem install --user-install toml-rb`, parses the TOML config);
+pixel diff uses the system **vips CLI** (libvips 8.x, e.g. `/opt/homebrew/bin/vips`, no ruby-vips gem needed); everything else
+relies on the standard library only.
+
+**1. Choose a server mode** (set `use_remote` in `config/mcp.toml`):
+- Local desktop (recommended, no token needed): open the file in the Figma desktop app → Dev Mode (`Shift+D`) → enable the **desktop MCP server** in the right sidebar (`http://127.0.0.1:3845/mcp`), with `use_remote = false`;
+- Remote: `use_remote = true`, and `export FIGMA_OAUTH_TOKEN=...` (equivalent to Codex's `bearer_token_env_var`);
+- Or override directly with `export FIGMA_MCP_URL=https://mcp.figma.com/mcp`.
+
+**2. Run commands** (v0.8+ recommends the new CLI `bin/ruby-figma-bridge` with short subcommands; the old `bin/ruby-figma` still works but prints a deprecation warning):
+```bash
+# 新 CLI（v0.8+）
+./bin/ruby-figma-bridge list                 # 列出全部命令
+./bin/ruby-figma-bridge doctor --ping=true   # 环境自检
+./bin/ruby-figma-bridge brief "...?node-id=1-2" --out_dir=brief-out   # ★设计 brief
+./bin/ruby-figma-bridge lint "...?node-id=1-2" --out=lint.md          # 图层体检
+./bin/ruby-figma-bridge diff --design=a.png --render=b.png --out=diff.png  # 像素 diff
+./bin/ruby-figma-bridge write "..." --code_file=fix.js --with_kit=1 --confirm=true  # 写操作（确认门禁）
+./bin/ruby-figma-bridge version "..." --title="v2" --description="..."  # 存档
+./bin/ruby-figma-bridge snapshot "...?node-id=1-2"                     # 轮末快照
+./bin/ruby-figma-bridge sync "...?node-id=1-2" --deep=true             # 轮初差异同步
+
+# 也兼容完整脚本名（向后兼容）
+./bin/ruby-figma-bridge figma-doctor --ping=true
+./bin/ruby-figma-bridge figma-pages "https://www.figma.com/design/<fileKey>/<name>"
+
+# 旧入口（已废弃，打印警告后转发）
+ruby bin/figma figma-doctor --ping=true
+```
+Argument rules: the first bare argument = url; `--key=value` overrides the ARGS keys in the script (`-` is converted to `_`, values are auto-detected as numbers/booleans/JSON).
+
+**Migrating from bin/figma to bin/ruby-figma-bridge** (v0.8):
+| Old usage | New usage |
+|---|---|
+| `ruby bin/figma figma-doctor` | `./bin/ruby-figma-bridge doctor` |
+| `ruby bin/figma figma-brief <url>` | `./bin/ruby-figma-bridge brief <url>` |
+| `ruby bin/figma figma-lint <url>` | `./bin/ruby-figma-bridge lint <url>` |
+| `ruby bin/figma figma-diff --design=a --render=b` | `./bin/ruby-figma-bridge diff --design=a --render=b` |
+| `ruby bin/figma figma-write <url> --confirm=true` | `./bin/ruby-figma-bridge write <url> --confirm=true` |
+| `ruby bin/figma figma-version <url>` | `./bin/ruby-figma-bridge version <url>` |
+| `ruby bin/figma figma-snapshot <url>` | `./bin/ruby-figma-bridge snapshot <url>` |
+| `ruby bin/figma figma-sync <url>` | `./bin/ruby-figma-bridge sync <url>` |
+| `ruby bin/figma list` | `./bin/ruby-figma-bridge list` |
+Commands without a short-name mapping (e.g. `figma-pages`, `figma-tokens`) can still be invoked by full script name: `./bin/ruby-figma-bridge figma-pages <url>`.
+
+**2.5 Design fidelity loop** (mirrors the Codex loop "screenshot → code → Playwright multi-viewport comparison → iterate"):
+```bash
+./bin/ruby-figma-bridge brief "...?node-id=1-2" --out_dir=brief-out   # ★一条命令出开发 brief（design.png/asset-urls.txt/brief.json）
+# ...按 brief 里的 FIDELITY_CHECKLIST 用项目组件/tokens 实现...
+./bin/ruby-figma-bridge figma-screenshot "...?node-id=1-2" --out=design.png # 设计截图落地
+# 本地起服务，浏览器/Playwright 截渲染图 render.png（多断点各一张）
+./bin/ruby-figma-bridge diff --design=design.png --render=render.png --out=diff.png   # 单张像素 diff + 热力图
+# 或一次性多断点验收，生成 markdown 报告：
+./bin/ruby-figma-bridge figma-verify "..." --node_ids="1-2,5-6" --renders="desktop.png,mobile.png" --out=verify-report.md
+# 按报告和热力图修复后重跑，直到不一致像素占比趋近 0
+./bin/ruby-figma-bridge write "..." --code_file=fix.js --with_kit=1 --description="修复" --confirm=true  # 改图（注入 JS_KIT）；写操作有确认门禁
+./bin/ruby-figma-bridge version "..." --title="v2" --description="..."                # 存档
+./bin/ruby-figma-bridge doctor --ping=true                                          # 环境自检（含 vips/vipsheader/配置/MCP 握手）
+```
+**2.6 Layer organization lint** (the executable form of the `docs/layer-organization.md` spec, added in v0.5):
+```bash
+./bin/ruby-figma-bridge lint "...?node-id=809-2" --out=lint.md     # 连 MCP 体检结构树（R1-R8）
+./bin/ruby-figma-bridge lint --file=meta.xml --out=lint.md         # 离线模式：体检已保存的 metadata XML
+./bin/ruby-figma-bridge lint --file=meta.xml --strict=true         # CI 门禁：warn 升级 error，有 error 退出码 1
+# 犬食报告见 docs/lint/lint-report-809-2.md
+```
+**2.7 Session snapshot & sync** (v0.6, human-AI collaboration safety model, SOP section 8):
+```bash
+./bin/ruby-figma-bridge snapshot "...?node-id=809-2"                 # 轮末：存快照到 docs/snapshots/
+./bin/ruby-figma-bridge sync "...?node-id=809-2" --deep=true --out=sync.md  # 轮初：输出«人类修改报告»
+# 安全协议（报告强制附带）：检测到«应用到所有相关页面»类请求时先出报告请用户判断；
+# 铺展前必须询问«新建 frame（默认）还是覆盖原图»；未经确认禁止写操作；用户手动修改永不覆盖
+```
+The standard SOP lives in `docs/sop.md` (v0.5: pre-work sampling gate + layer organization spec + 12 iron rules + session snapshot sync); the fidelity checklist is in `lib/fidelity.rb`, the layer organization spec in `docs/layer-organization.md`, the distilled experience in `docs/execution-report-*.md`, the research findings in `docs/research-notes.md`, and the hands-on logs in `docs/debug-log-…` and `docs/polish-log-…`.
+
+**3. Tests** (two suites in parallel):
+```bash
+./run_tests.sh    # minitest 套件（系统 Ruby 2.6.10）：10 个文件，103 runs 全绿
+./run_specs.sh    # RSpec 套件（rbenv Ruby 4.0.9）：7 个 spec 文件，105 examples 全绿
+```
+- **minitest** (`test/`): runs on the system Ruby 2.6.10, covering config, pixel diff, script integrity, MCP end-to-end flows, etc.
+- **RSpec** (`spec/`): runs on rbenv Ruby 4.0.9 (RSpec 3.13), covering args/figma_url/layer_lint/session_diff/mcp_client/pixel_diff/config; the pixel_diff spec auto-skips when vips is unavailable
+- The codebase stays compatible with both Ruby versions (all green on both 2.6.10 and 4.0.9)
+
+**Maintenance notes**:
+- `SESSION_TOOLS` in `lib/figma_bridge/figma.rb` is a hard-coded list — when Figma MCP adds new file-scoped tools it must be updated in sync, otherwise those calls will not carry the sessionId automatically;
+- `figma-write` has a write-confirmation gate: it only executes with an explicit `--confirm=true` (v0.6 safety model), signifying the user has confirmed this write;
+- The protocol version in `lib/figma_bridge/mcp_client.rb` defaults to `2025-06-18` and can be overridden with the `MCP_PROTOCOL_VERSION` environment variable; SSE responses are currently handled as a single JSON-RPC response (see the code comments).
+
+## 5. The Full Landscape of Figma's Open Capabilities and How to Exploit Them (added in v0.2)
+
+Beyond reading designs and converting to/from code, Figma MCP also exposes the capabilities below — all wrapped in `lib/figma.rb` with matching scripts:
+
+| Capability | Tool | Script | Notes |
+|---|---|---|---|
+| Text-to-image into a file | `generate_image` | `figma-gen-image` | Paid, consumes Figma AI credits; passing nodeId replaces the image fill of an existing node |
+| Text-to-vector icon/illustration | `generate_vector_illustration` | `figma-gen-icon` | Paid; produces editable vectors; the script auto-calls `get_design_context` to extract the SVG asset and prompts saving it via `figma-assets` |
+| Mermaid → FigJam diagram | `generate_diagram` | `figma-diagram` | Needs a board fileKey; `--new=true` auto-creates a FigJam file |
+| Keyframe animation → MP4 | `export_video` | `figma-export-video` | Auto-polls the jobId and outputs curl commands to save the result |
+| Weave AI workflows/models | 14 `weave_*` tools | `figma-weave` | The account must first be linked at app.weavy.ai/connect/figma; paid runs quote a price first and execute only after `--ack_cost` |
+| WebGPU shader library | `create/get/update/list_shaders`, `list_file_shaders` | `figma-shaders` | Inside a file, apply via `figma.importShaderById` |
+| Generative plugin library | `create/get/update/list_generative_plugins` | `figma-plugins` | "Runnable tools that can modify the canvas", distinct from shaders |
+| Personal Custom Skill | `create_custom_skill`, `edit_custom_skill` | `figma-skill` | Officially requires preview-then-confirm; the script prints a preview by default and saves only with `--yes` |
+| Create file/branch/upload assets | `create_new_file`, `create_branch`, `upload_assets` | `figma-new-file`, etc. | planKey defaults to auto-selection from whoami |
+
+**Verified in practice** (demo file `https://www.figma.com/design/eiTf4wWE40s1ob75mWv3WW`, safe to delete):
+`use_figma` drew a card → `generate_vector_illustration` generated a rocket vector icon →
+`get_design_context` automatically recognized the icon as an SVG asset reference → `get_screenshot` returned an inline base64 screenshot → `save_file_version` saved a version.
+Note: that run consumed Figma AI credits.
+
+---
+
+# 中文版
+
 # ruby-figma-bridge —— Figma MCP Ruby 桥接工具
 
 [![Gem Version](https://badge.fury.io/rb/ruby-figma-bridge.svg)](https://badge.fury.io/rb/ruby-figma-bridge)

@@ -1,3 +1,132 @@
+# Layer Organization Conventions
+
+> Status: v0.5 first edition, abstracted from hands-on practice on the "养宠情况" pages v1–v4; still under active exploration.
+> Why this is a standalone direction: layer organization decides whether fidelity can be "held" — naming determines whether scripts can address nodes, layering determines whether changes can be localized, and z-order determines whether rendering is correct. Every v4 fix script located nodes by layer name; nearly all coordinate-type bugs in v1–v3 came from unclear organization.
+
+## 1. Zone Prefix
+
+Split the top level into functional zones ordered by numeric prefixes; the prefix is both the z-order and the reading order. The source files (`305:2`, `824:186`) already use this convention, so we adopt it directly:
+
+```
+00_背景/...        页面底图、纹理（最底层）
+01_顶部/...        状态栏、导航栏
+02_内容/...        主内容区（列表、卡片组）
+03_固定底栏/...    底部操作栏
+04_安全区/...      Home Indicator 等系统元素
+```
+
+- Benefits: the structure tree is readable at a glance; cloning or replacing a whole zone never damages other zones; acceptance review compares screenshots zone by zone.
+- Our v4 list page has been rebuilt accordingly: `00_背景/山海纹理(深色)`, `01_顶部/白色导航栏`, `status/*`, `nav/*`, `学生卡片/*`.
+
+## 2. Name as Address
+
+Slash-hierarchical naming `zone/element/state`; scripts address nodes by name. All v4 fix scripts depend on this convention:
+
+```js
+// 示例：v4 宠物图归一化修复脚本的寻址方式
+for (const card of frame.children) {
+  if (card.name !== "学生卡片/王小刚-焱虎") continue;
+  for (const c of card.children) {
+    if (c.name === "宠物立绘") { c.resize(153, 153); c.x = 105; c.y = 28; }
+  }
+}
+```
+
+- Naming format: `学生卡片/<学生>-<宠物>`, `按钮/<动作>底`, `按钮/<动作>文字`, `宠物立绘`, `萌宠币数量`, `等级菱形徽章`;
+- **Renaming is changing an interface**: renaming a node breaks existing scripts; a rename must be accompanied by updates to the scripts and the docs;
+- JS_KIT provides `FB.byName(parent, name)` / `FB.byNameAll(parent, frag)` wrappers for addressing;
+- Counter-example: v1–v2 had many default names (`Rectangle 19537`, `Group 35867`, `image 1`) that could not be addressed, forcing scripts to guess by coordinates — exactly why early fixes were slow and error-prone.
+
+## 3. Frame as Unit
+
+Cards, modals, and nav bars are each their own frame; inner elements are mounted with relative coordinates:
+
+- Clone / move / replace at "frame" granularity as a whole unit; never scatter individual nodes;
+- Child coordinates are relative to the parent frame (take extra care when the parent frame is not at the origin — Iron Rule 3);
+- Card frames are fully reusable: the 4 cards on the list page share one structure and differ only in data — they can later be extracted into components; after instantiation, drive the content with variable / text overrides.
+
+## 4. Modal Page Pattern
+
+The four-layer structure validated in v4 (used by both the add-coins modal `823:285` and the confirm modal `823:186`):
+
+```
+背景/养宠情况列表页   ← 整帧 clone 列表页（listFrame.clone()），背景自动与列表页同步
+遮罩/50%             ← 全屏半透明黑，显式覆盖背景
+弹窗卡片              ← 白卡 frame，内部按 00_标题/01_输入/02_快捷档/03_按钮 分区
+toast/...            ← 浮层，最后挂载，z 序最高
+```
+
+- Benefits: a background change only requires editing the list page; re-cloning the modal page syncs it; the z-order of the mask and toast can never go wrong;
+- For whole-frame clones use `FB.cloneInto`, or `clone()+appendChild+set relative coordinates`.
+
+## 5. Z-Order = Append Order
+
+In Figma the order of the children array is the render order; nodes appended later sit on top:
+
+- Covering elements (mask, coverText cover blocks, toast, floating text) must be **explicitly appended last**;
+- Text nodes should be appended after their background image (in v4 the pet name was appended after the pet portrait — double insurance against being covered);
+- How to check: in the `get_metadata` structure tree, top to bottom is the z-order; during acceptance, cross-check occlusion relationships against the screenshots.
+
+## 6. Component Instance Boundary
+
+- Inside an instance you cannot remove / appendChild; replace text with `FB.coverText` (same-color cover + overlaid text);
+- Content that needs structural modification must not be stuffed inside an instance — create a separate frame outside the instance; the instance only owns the "immutable part";
+- When to extract a component: only once the structure is stable, it is reused in multiple places, and the content is parameterizable (e.g., student cards). Extracting too early turns "changing the structure" into the high-cost operation of "changing instances".
+
+## 7. Auto-Layout First (ongoing exploration)
+
+- If a layout can be expressed with auto-layout (hug / fill / pack), do not hand-place absolute coordinates — this structurally eliminates "coordinate drift" bugs;
+- Both v3 and v4 listed "convert card-internal layouts to fixed auto-layout" as a candidate but did not implement it: existing nodes use absolute positioning, and the migration cost vs. benefit is still being evaluated;
+- Next-phase exploration: build new card-type frames directly with auto-layout, and compare the edit cost and fidelity stability of the "absolute-positioning version" vs. the "auto-layout version".
+
+## 8. Acceptance Checks (merged into FIDELITY_CHECKLIST)
+
+1. Do the top-level zones carry numeric prefixes, and do the prefixes match the z-order;
+2. Are the key nodes addressable by name (no default names like `Rectangle xxx` / `Group xxx` left on critical paths);
+3. Do cards / modals each form their own frame, with children on relative coordinates;
+4. Are the mask / toast / cover blocks at the top of the structure tree;
+5. Is the modal-page background a whole-frame clone of the list page (not hand-redrawn, to avoid drift).
+
+## 8.1 Auto Layout & Frame Management Rules (new in v0.11.0, aligned with official best practices)
+
+### Auto Layout Usage Principles (official docs)
+- **Prefer auto layout for layout containers**: containers with structured child relationships (stacking / side-by-side / alignment / spacing) should use auto layout rather than absolute positioning
+- **R9 rule**: when a frame has 3+ same-type children aligned in a row, lint suggests using auto layout (info level)
+- **Critical API order**: call `resize()` first, then set `primaryAxisSizingMode/counterAxisSizingMode` (resize silently resets them to FIXED)
+- **FILL/HUG precondition**: a child's `layoutSizingHorizontal/Vertical = FILL/HUG` only takes effect when the parent is an auto-layout node
+- **Absolute positioning**: inside an auto-layout, a child must first set `layoutPositioning = "ABSOLUTE"` before x/y can be freely assigned
+
+### Frame vs Group vs Section (official docs)
+| Feature | Group | Frame | Section |
+|---|---|---|---|
+| Auto Layout | ❌ | ✅ | ❌ |
+| Fill / stroke / effects | ❌ | ✅ | ❌ |
+| Clipping | ❌ | ✅ | ❌ |
+| Prototype interactions | ❌ | ✅ | ❌ |
+| Nesting | ✅ | ✅ | ❌ (top level only) |
+| Typical use | Ad-hoc grouping & transforms | UI containers / screens / components | File organization / flow mapping |
+
+- **R10 rule**: when a group's name implies container duties (card / container / list, etc.) and it has 2+ children, lint suggests switching to a frame (info level)
+
+### Naming Rules (official docs)
+- Use PascalCase for components (e.g., `CardContainer`, `CTA_Button`)
+- Use clear, semantic layer names; avoid default names (`Frame1268`, `Group5`)
+- Pair with annotations and dev resources to document behavior that is hard to convey visually
+
+Naming-recognition note (v0.7): lint rules recognize both Chinese and English names — mask: 遮罩 / mask / dim / overlay, toast, background: 背景 / bg / background, modal: 弹窗 / modal; the zone prefix `NN_` has no language requirement. Other custom names are not guaranteed to be recognized by R4 / R5 / R6; reusing the aliases above is recommended.
+
+## 9. Standard Loop for a Convention-Cleanup Round (validated in v5)
+
+1. Run `figma-lint` for a health report and lock the warn / error list;
+2. Change only the layer organization (create zone frames for grouping, rename default names, re-clone modal backgrounds) — **never touch visual parameters**; when a zone frame acts as a pure grouping container it must have `clipsContent=false` plus no fill, otherwise shadows get clipped;
+3. Screenshot before and after the change and run a pixel diff (`figma-diff`); require the mismatched-pixel ratio to be 0 (v5 measured byte-identical MD5);
+4. `figma-lint` re-check, target 0 error / 0 warn (info items may be intentionally kept per design intent, with a note);
+5. Archive with `figma-version`; append the process to the polish log.
+
+---
+
+# 中文版
+
 # 图层组织规范（Layer Organization Conventions）
 
 > 状态：v0.5 首版，来自「养宠情况」v1-v4 实战抽象，持续探索中。

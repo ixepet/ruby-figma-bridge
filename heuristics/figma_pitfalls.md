@@ -1,3 +1,137 @@
+# figma_pitfalls.md — Machine-readable version of the JS_KIT iron rules
+# Phase 11: these are Figma Plugin API pitfalls distilled from real-world practice.
+
+pitfalls:
+  - id: "font_loading"
+    title: "Fonts must be loaded before use"
+    description: "New text nodes must await figma.loadFontAsync() first, otherwise the change fails silently"
+    severity: "high"
+    detection: "Text does not render as expected"
+
+  - id: "relative_coordinates"
+    title: "Child coordinates are relative to the parent"
+    description: "For a child under a parent frame not at the origin, x/y are relative to the parent's top-left corner"
+    severity: "high"
+    detection: "Elements offset from the expected position"
+
+  - id: "component_instance_text"
+    title: "Text inside component instances cannot be edited directly"
+    description: "Children of a component instance cannot be removed/appended; cover with a same-color rect and overlay new text instead"
+    severity: "high"
+    detection: "Error thrown when modifying text in a component instance"
+    workaround: "cover_text op"
+
+  - id: "variable_binding"
+    title: "Variable binding format is strict"
+    description: "paint.boundVariables = { color: { type: 'VARIABLE_ALIAS', id } }"
+    severity: "medium"
+    detection: "Variable binding has no effect"
+
+  - id: "effects_blend_mode"
+    title: "Effects must carry blendMode"
+    description: "Shadow/blur effects must include blendMode: 'NORMAL', otherwise the whole call throws"
+    severity: "high"
+    detection: "Adding a shadow fails silently"
+
+  - id: "silent_catch"
+    title: "try/catch must not be silent"
+    description: "catch blocks must call console.warn or figma.notify; empty catch is not allowed"
+    severity: "medium"
+    detection: "Feature broken but no error reported"
+
+  - id: "page_switch"
+    title: "Page switching must be awaited"
+    description: "figma.setCurrentPageAsync(page) must be awaited"
+    severity: "high"
+    detection: "Operations applied to the wrong page"
+
+  - id: "clips_content"
+    title: "Section frames used as pure grouping containers must set clipsContent=false"
+    description: "Otherwise child-node shadows get clipped"
+    severity: "medium"
+    detection: "Shadows render incompletely"
+
+  - id: "fill_binding_scope"
+    title: "bindPaint only supports fills[0] SOLID"
+    description: "Binding on multiple fills or on strokes is not supported"
+    severity: "low"
+    detection: "Binding fails with gradients or multiple fills"
+
+  # === v0.11.0 additions: from the official Figma figma-use gotchas/plugin-api-patterns ===
+
+  - id: "resize_before_sizing_modes"
+    title: "Call resize() before setting sizing modes"
+    description: "resize() silently resets primaryAxisSizingMode/counterAxisSizingMode to FIXED. Call resize() first, then set AUTO/HUG modes, otherwise the settings get overwritten"
+    severity: "high"
+    detection: "HUG is set but the frame size stays fixed"
+    source: "figma mcp-server-guide plugin-api-patterns.md"
+
+  - id: "create_at_origin_stacking"
+    title: "create*() places nodes at (0,0) by default"
+    description: "Every figma.create*() call puts the node at (0,0). Appending several nodes directly to the page stacks them all at the origin"
+    severity: "medium"
+    detection: "Multiple created nodes overlap each other"
+    source: "figma mcp-server-guide plugin-api-patterns.md"
+
+  - id: "page_switch_once_per_call"
+    title: "Switch pages at most once per use_figma call"
+    description: "Never loop page switches inside a single script. Each page switch reloads the file: inefficient and may cause race conditions. Split multi-page tasks into multiple calls"
+    severity: "high"
+    detection: "Script runs slowly or results are inconsistent"
+    source: "figma mcp-server-guide gotchas.md"
+
+  - id: "fill_hug_requires_auto_layout_parent"
+    title: "FILL/HUG requires an auto-layout parent"
+    description: "A child's layoutSizingHorizontal/Vertical = FILL/HUG only works when the parent is an auto-layout frame. Setting it under a plain frame has no effect"
+    severity: "high"
+    detection: "FILL is set but the child does not stretch"
+    source: "figma mcp-server-guide plugin-api-patterns.md"
+
+  - id: "append_before_sizing"
+    title: "appendChild before setting FILL/HUG"
+    description: "Append the node to the auto-layout parent with appendChild first, then set layoutSizing. Setting FILL/HUG on a node without a parent throws an error"
+    severity: "high"
+    detection: "Error thrown when setting sizing"
+    source: "figma mcp-server-guide SKILL.md"
+
+  - id: "notify_not_in_mcp"
+    title: "figma.notify does not exist in the MCP context"
+    description: "figma.notify() is unavailable in the MCP server environment. Use console.warn or throw Error instead"
+    severity: "medium"
+    detection: "Calling figma.notify throws an error"
+    source: "figma mcp-server-guide gotchas.md"
+
+  - id: "node_type_check"
+    title: "Check node type before accessing properties"
+    description: "Accessing a property a node type does not support throws a TypeError (e.g. TEXT nodes have no .children). Check node.type before operating"
+    severity: "medium"
+    detection: "TypeError: node.X: no such property"
+    source: "figma mcp-server-guide gotchas.md"
+
+  - id: "return_node_ids"
+    title: "Must return the affected node IDs"
+    description: "There is no state persistence between use_figma calls. Scripts must end by returning createdNodeIds/mutatedNodeIds for later calls to reference"
+    severity: "medium"
+    detection: "Nodes created in the previous call cannot be found in the next one"
+    source: "figma mcp-server-guide plugin-api-patterns.md"
+
+  - id: "layout_positioning_absolute"
+    title: "Absolute positioning inside auto-layout requires layoutPositioning"
+    description: "Children of an auto-layout frame participate in the layout flow by default and cannot have x/y set directly. Set layoutPositioning = 'ABSOLUTE' first to position freely"
+    severity: "medium"
+    detection: "Setting x/y inside an auto-layout frame has no effect"
+    source: "Figma Plugin API layoutPositioning docs"
+
+  - id: "stretch_requires_fixed_axis"
+    title: "STRETCH requires the corresponding axis to be FIXED"
+    description: "When setting layoutAlign = 'STRETCH', the parent frame's sizing mode on the corresponding axis must be FIXED; it cannot be HUG at the same time"
+    severity: "medium"
+    detection: "STRETCH has no effect or the parent frame behaves oddly"
+    source: "Figma Plugin API layoutAlign docs"
+
+---
+
+# 中文版
 # figma_pitfalls.md — JS_KIT 铁律的机器可读版本
 # Phase 11: 这些是从实战中蒸馏出的 Figma Plugin API 坑位。
 

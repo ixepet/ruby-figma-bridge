@@ -1,3 +1,57 @@
+# Experiment SOP (Part 4: Cost and Safety Guardrails)
+
+> Hard red lines for real-world evaluation experiments. Must be read before every experiment.
+
+## Pre-experiment Checklist
+
+- [ ] Archive `figma-bridge doctor --json` output (so environment differences can be explained)
+- [ ] Confirm a test file/copy is used; **writing to production Figma files is forbidden**
+- [ ] Set token cap / round cap / paid-API-call cap
+- [ ] Paid capabilities (generate_image/weave) disabled by default
+- [ ] All write-backs forced with `--dry_run=true`
+
+## Experiment Red Lines
+
+| Red line | Description |
+|---|---|
+| Token cap | A single experiment must not exceed the set value; auto-stop and log when exceeded |
+| Round cap | Fix rounds must not exceed the set value (e.g. 5 rounds) |
+| Paid calls | Disabled by default; each paid experiment requires separate approval |
+| Write-back restriction | Force `--dry_run=true`; use `--confirm=true` only with explicit approval |
+| File isolation | Experiments use copied files + a separate low-privilege token, physically isolated from production files |
+| Bare-model control | Offline/controlled experiments only: read-only, no writes; use mocks or read-only MCP |
+
+## Observability of Wrong Writes
+
+Every run must store a `snapshot hash` before and after:
+
+```bash
+# Before the run
+figma-bridge snapshot "<test-url>" --out=before.snap
+
+# ... run the experiment ...
+
+# After the run
+figma-bridge snapshot "<test-url>" --out=after.snap
+figma-bridge sync "<test-url>" --snapshot=before.snap --json
+# Verify wrong_writes=0 and covered_user_edits=0
+```
+
+Without a snapshot comparison you cannot claim "wrong writes = 0".
+
+## Failure Records
+
+Every failure record must include:
+- `failure_code` (see docs/error-codes.md)
+- `failure_layer` (CLI / heuristics / Skill / schema / model)
+- reproduction steps
+
+When the same kind of failure recurs, add it to `heuristics/` or the Skill iron rules,
+**instead of relying on prompt reminders every time**.
+
+---
+
+# 中文版
 # 实验 SOP（第四篇：成本与安全护栏）
 
 > 实战评测的实验红线。每次实验前必读。

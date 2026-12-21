@@ -1,3 +1,110 @@
+# Case Library
+
+> Phase 12: few-shot cases. Two or three fix examples of the same type (input diff → recipe → result)
+> are more effective than long rule lists. Weak models execute strictly by the recipe.
+
+## Case 1: Button label change
+
+**Input (diff attribution):**
+```json
+{
+  "status": "NEEDS_FIX",
+  "code": "DIFF_THRESHOLD_EXCEEDED",
+  "top_regions": [{
+    "bbox": [120, 80, 240, 44],
+    "kind": "text",
+    "likely_cause": "按钮文案与设计稿不符",
+    "suggested_recipe": "set_text"
+  }]
+}
+```
+
+**Output (recipe):**
+```json
+{
+  "schema_version": "1",
+  "ops": [
+    {"op": "set_text", "target": "按钮/更换底", "value": "更换"}
+  ]
+}
+```
+
+**Execution:**
+```bash
+figma-bridge write "<url>" --recipe=fix.json --dry_run=true  # preview
+figma-bridge write "<url>" --recipe=fix.json --confirm=true   # write
+```
+
+**Result:** `status: DONE`, diff re-check `mismatch_pct: 0.3%`.
+
+---
+
+## Case 2: Card background color fix
+
+**Input (diff attribution):**
+```json
+{
+  "top_regions": [{
+    "bbox": [20, 200, 362, 164],
+    "kind": "color",
+    "likely_cause": "卡片背景色偏暗，设计稿为 #F5F1E8",
+    "suggested_recipe": "set_fill"
+  }]
+}
+```
+
+**Output (recipe):**
+```json
+{
+  "schema_version": "1",
+  "ops": [
+    {"op": "set_fill", "target": "卡片/背景", "hex": "#F5F1E8"}
+  ]
+}
+```
+
+**Result:** `status: DONE`, color deviation eliminated.
+
+---
+
+## Case 3: Covering text inside a component instance (trap case)
+
+**Scenario:** Text inside a component instance cannot be modified directly (Figma limitation); a same-color cover plus overlaid text is required.
+
+**Input (diff attribution):**
+```json
+{
+  "top_regions": [{
+    "bbox": [84, 12, 55, 26],
+    "kind": "text",
+    "likely_cause": "组件实例内文字需更新，直接修改会报错",
+    "suggested_recipe": "cover_text"
+  }]
+}
+```
+
+**Output (recipe):**
+```json
+{
+  "schema_version": "1",
+  "ops": [
+    {
+      "op": "cover_text",
+      "target": "组件实例/旧文案",
+      "value": "新文案",
+      "bg": "#6DB8B4"
+    }
+  ]
+}
+```
+
+**Key point:** `bg` must match the component's background color, otherwise the cover is visibly obvious.
+
+**Result:** `status: DONE`, text updated successfully.
+
+---
+
+# 中文版
 # 案例库
 
 > Phase 12：few-shot 案例。给 2-3 个同类型修复示例（输入 diff → recipe → 结果），
