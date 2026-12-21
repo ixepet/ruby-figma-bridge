@@ -183,18 +183,27 @@ def main
   if ARGS["ping"] == true
     begin
       client = RubyFigmaBridge.connect(config_path)
-      client.connect!
-      w = RubyFigmaBridge::McpClient.unwrap(client.call_tool("whoami", {}))
-      w = w["whoami"] if w.is_a?(Hash) && w["whoami"].is_a?(Hash)
-      email = (w["email"] || w["handle"]).to_s
-      add.call("MCP 握手 + whoami", "pass", email)
+      # 注意：RubyFigmaBridge.connect 内部已执行 connect!，此处禁止重复握手，
+      # 否则本地 Dev Mode 服务会返回 "Server already initialized"（0.12.7 修复）
+      tools = client.list_tools
+      names = tools.map { |t| t["name"].to_s }
+      si = client.server_info || {}
+      if names.include?("whoami")
+        w = RubyFigmaBridge::McpClient.unwrap(client.call_tool("whoami", {}))
+        w = w["whoami"] if w.is_a?(Hash) && w["whoami"].is_a?(Hash)
+        email = (w["email"] || w["handle"]).to_s
+        add.call("MCP 握手 + whoami", "pass", email)
 
-      # planKey 检查
-      plan_key = w["planKey"] || w["plan_key"] || (w["plans"] && w["plans"].first)
-      if plan_key
-        add.call("planKey", "pass", plan_key.to_s)
+        # planKey 检查
+        plan_key = w["planKey"] || w["plan_key"] || (w["plans"] && w["plans"].first)
+        if plan_key
+          add.call("planKey", "pass", plan_key.to_s)
+        else
+          add.call("planKey", "warn", "whoami 未返回 planKey")
+        end
       else
-        add.call("planKey", "warn", "whoami 未返回 planKey")
+        add.call("MCP 握手 + tools/list", "pass",
+                 "#{si["name"] || "Figma MCP"} #{si["version"]}，#{tools.length} 个工具（当前服务无 whoami：本地 Dev Mode 服务工具集较小，属正常）")
       end
     rescue StandardError => e
       add.call("MCP 握手 + whoami", "fail", e.message[0, 120],
