@@ -9,6 +9,7 @@
 #        ruby bin/ruby-figma figma-run --render=render.png --design=design.png --threshold=8 --driver=chunky_png
 #        ruby bin/ruby-figma figma-run --render=render.png --pass_threshold=1 --out_dir=my-rounds/r1
 #        ruby bin/ruby-figma figma-run --render=render.png --distill=true       # 三行回传（目标/现状/下一步）
+#        ruby bin/ruby-figma figma-run --render=render.png --refresh=true       # v0.17.0 先经 MCP 重拉设计截图再比
 #        # 前置：figma-bridge state --init "<url>" --goal="..."（或 brief --session=true）
 #        # 退出码：0=验收通过 1=输入/会话问题 2=diff 超阈值需修复
 require_relative "../lib/ruby_figma_bridge"
@@ -26,6 +27,7 @@ module FigmaRun
     "out_dir" => nil,         # 缺省 rounds 目录（sessions 布局含 <node-safe>/ 子目录，legacy 为 round-<n>/）
     "session" => nil,         # 会话文件位置覆盖（resolve ① 最高优先）
     "url" => nil,             # v0.16.0 节点 URL：用于 resolve ② 精确命中对应会话
+    "refresh" => false,       # v0.17.0 true=经 MCP 重拉设计截图（显式才联网，缺图时 next_action 会提示）
     "distill" => false        # 只输出三行（目标/现状/下一步）
   }
 
@@ -94,6 +96,29 @@ module FigmaRun
     status.merge(goal: st.data["goal"], phase: st.data["phase"])
   end
 
+  # v0.17.0 --refresh：经 MCP 重拉设计截图（figma-screenshot 的库内复用）。
+  # 任何失败（无配置/无 MCP/无 base64）都只 warn 返回 nil，由调用方回退既有设计图。
+  def refresh_design(url, out_dir)
+    return nil if url.to_s.empty? || url.to_s.include?("REPLACE_ME")
+    require "base64"
+    target = RubyFigmaBridge.resolve_target(url)
+    client = RubyFigmaBridge.connect
+    figma = RubyFigmaBridge::Figma.new(client, target[:file_key], description: "run --refresh 重拉设计截图")
+    shot = figma.get_screenshot(node_id: target[:node_id], max_dimension: 2048, enable_base64: true)
+    b64 = RubyFigmaBridge::Util.find_base64(shot)
+    unless b64
+      warn "⚠ 重拉失败：响应中没有内联 base64（可先跑 figma-bridge doctor --ping=true）"
+      return nil
+    end
+    path = File.join(out_dir, "design.png")
+    File.binwrite(path, Base64.decode64(b64))
+    warn "✓ 设计截图已重拉: #{path}（#{(File.size(path) / 1024.0).round(1)} KB）"
+    path
+  rescue StandardError => e
+    warn "⚠ 重拉设计截图失败（回退既有图）: #{e.message.to_s[0, 160]}"
+    nil
+  end
+
   # 一轮式流水线。differ 可注入（spec 用假 diff 跑分支）：->(**kw){ diff_hash }
   # 返回 [status_hash, exit_code]
   def pipeline(args, differ: nil)
@@ -133,23 +158,34 @@ module FigmaRun
         evidence: [st_sp]
       )), 1]
     end
+    # 轮次目录先算（--refresh 的设计图落在这里；sessions 布局含 <node-safe>/ 子目录，legacy 保持旧行为）
+    round_n = st.rounds_count + 1
+    out_dir = (args["out_dir"] && !args["out_dir"].to_s.empty?) ? args["out_dir"].to_s :
+              RubyFigmaBridge::SessionState.rounds_dir(st_sp, st.data["node_id"], round_n)
+    FileUtils.mkdir_p(out_dir)
+
     design = args["design"].to_s
     design = st.data["last_design_png"].to_s if design.empty?
+    # v0.17.0 --refresh=true：经 MCP 重拉设计截图（显式才联网——避免无 MCP 环境下的隐式等待/失败）。
+    # 成功则更新 session 的 last_design_png；失败仅 warn，回退既有图。
+    if truthy?(args["refresh"])
+      got = refresh_design(args["url"].to_s.empty? ? st.data["url"].to_s : args["url"], out_dir)
+      if got
+        design = got
+        st.data["last_design_png"] = got
+        st.save
+      end
+    end
     if design.empty? || !File.exist?(design)
       return [blocked_ctx(st, RubyFigmaBridge::Status.blocked(
         code: "RUN_MISSING_INPUT",
         message: "缺少 --design（设计截图），且 session 无可用 last_design_png: #{design.empty? ? "(未设置)" : design}",
-        next_action: "figma-bridge run --render=render.png --design=design.png（或先 brief/screenshot 落设计图）",
+        next_action: "figma-bridge run --render=render.png --design=design.png（或带 --refresh=true 让 MCP 重拉，或先 brief/screenshot 落设计图）",
         evidence: [st_sp]
       )), 1]
     end
 
     differ ||= lambda { |**kw| RubyFigmaBridge::PixelDiff.compare(**kw) }
-    round_n = st.rounds_count + 1
-    # sessions 布局：rounds/<node-safe>/round-<n>/ 避免多节点轮次互踩；legacy 路径保持旧行为
-    out_dir = (args["out_dir"] && !args["out_dir"].to_s.empty?) ? args["out_dir"].to_s :
-              RubyFigmaBridge::SessionState.rounds_dir(st_sp, st.data["node_id"], round_n)
-    FileUtils.mkdir_p(out_dir)
 
     begin
       diff = differ.call(design: design, render: render, out: File.join(out_dir, "diff.png"),
