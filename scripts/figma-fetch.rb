@@ -8,6 +8,7 @@
 # @usage ruby scripts/figma-fetch.rb "https://www.figma.com/design/KEY/F?node-id=1-2" --what=nodes
 #        ruby scripts/figma-fetch.rb "<url>" --what=images --download=true --out_dir=./figma-assets --scale=2
 #        figma-bridge fetch "<url>" --what=meta --depth=2 --out=meta.json
+#        figma-bridge fetch "<url>" --output_format=tree   # 省 token：globalVars 去重 + 位置编码
 require_relative "../lib/ruby_figma_bridge"
 require "json"
 require "fileutils"
@@ -22,6 +23,7 @@ ARGS = {
   "format" => "png",       # images: png | jpg | svg | pdf
   "scale" => 1,            # images: 导出倍率
   "branches" => nil,       # meta: true/false 透传给 REST
+  "output_format" => "json", # what=nodes 的输出格式：json | yaml | tree（省 token，见 DesignFormat）
   "token" => "",           # 覆盖 PAT（一般用 FIGMA_API_KEY 即可）
   "config" => "",          # 配置文件路径（多级查找见 Config.find）
   "out" => "",             # 非空则把 JSON 写入该文件（默认 stdout）
@@ -117,13 +119,20 @@ module FigmaFetch
     what = (args["what"] || "nodes").to_s
     data = dispatch(client, tgt, args)
 
-    json = JSON.pretty_generate(data)
+    # what=nodes 支持省 token 输出（yaml/tree 走 DesignFormat：CSS 对齐属性名 + globalVars 去重）
+    ofmt = (args["output_format"] || "json").to_s
+    rendered =
+      if what == "nodes" && %w[yaml tree].include?(ofmt)
+        RubyFigmaBridge::DesignFormat.convert(data, format: ofmt)
+      else
+        JSON.pretty_generate(data)
+      end
     out = args["out"].to_s
     if out.empty?
-      puts json
+      puts rendered
     else
       FileUtils.mkdir_p(File.dirname(File.expand_path(out)))
-      File.write(out, json.end_with?("\n") ? json : json + "\n")
+      File.write(out, rendered.end_with?("\n") ? rendered : rendered + "\n")
       warn "✓ 已写入 #{out}"
     end
 

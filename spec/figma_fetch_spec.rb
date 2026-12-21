@@ -225,5 +225,28 @@ RSpec.describe "FigmaFetch (scripts/figma-fetch.rb)" do
       FigmaFetch.main(args, client: fake)
       expect(fake.downloads).to be_empty
     end
+
+    it "--output_format=tree：what=nodes 输出 DesignFormat 位置编码文本" do
+      doc = { "nodes" => { "1:2" => { "document" => { "id" => "1:2", "name" => "F", "type" => "FRAME",
+                                                      "layoutMode" => "VERTICAL" } } } }
+      out = File.join(@dir, "nodes.txt")
+      FigmaFetch.main(fetch_args("file_key" => "K", "node_id" => "1:2", "out" => out,
+                                 "output_format" => "tree"), client: FakeFetchRest.new(doc))
+      expect(File.read(out)).to include("1:2|F|FRAME dir=column")
+    end
+
+    it "--output_format=yaml：CSS 对齐属性名；what=meta 不受影响仍是 JSON" do
+      doc = { "nodes" => { "1:2" => { "document" => { "id" => "1:2", "name" => "F", "type" => "FRAME",
+                                                      "layoutMode" => "HORIZONTAL" } } } }
+      out = File.join(@dir, "nodes.yaml")
+      FigmaFetch.main(fetch_args("file_key" => "K", "node_id" => "1:2", "out" => out,
+                                 "output_format" => "yaml"), client: FakeFetchRest.new(doc))
+      expect(File.read(out)).to include("flexDirection: row")
+
+      meta_out = File.join(@dir, "meta.json")
+      FigmaFetch.main(fetch_args("file_key" => "K", "what" => "meta", "out" => meta_out,
+                                 "output_format" => "yaml"), client: FakeFetchRest.new({ "name" => "F" }))
+      expect(JSON.parse(File.read(meta_out))).to eq("name" => "F")
+    end
   end
 end
