@@ -3,6 +3,7 @@
 #
 # 子命令映射（短名 → scripts/ 中的脚本文件）：
 #   doctor   → figma-doctor.rb     环境自检
+#   fetch    → figma-fetch.rb      Figma REST API 直读（PAT，不占 MCP 额度）
 #   brief    → figma-brief.rb      设计 brief 生成
 #   lint     → figma-lint.rb       图层组织体检
 #   diff     → figma-diff.rb       像素 diff
@@ -22,6 +23,7 @@ module RubyFigmaBridge
     # 短名 → 脚本文件名的映射
     SUBCOMMANDS = {
       "doctor"   => "figma-doctor",
+      "fetch"    => "figma-fetch",
       "brief"    => "figma-brief",
       "lint"     => "figma-lint",
       "diff"     => "figma-diff",
@@ -132,6 +134,7 @@ module RubyFigmaBridge
       puts ""
       puts "核心子命令:"
       puts "  doctor     环境自检（ruby/toml-rb/vips/config/MCP 握手）"
+      puts "  fetch      Figma REST API 直读（PAT 即可，不占 MCP 额度，任何套餐可用）"
       puts "  brief      生成设计 brief（design_context + tokens + screenshot）"
       puts "  lint       图层组织体检（R1-R8 规则）"
       puts "  diff       像素级对比（design vs render）"
@@ -145,6 +148,8 @@ module RubyFigmaBridge
       puts ""
       puts "示例:"
       puts "  figma-bridge doctor --ping=true"
+      puts "  figma-bridge fetch \"<url>\" --what=nodes --out=nodes.json"
+      puts "  figma-bridge fetch \"<url>\" --what=images --download=true --out_dir=./figma-assets"
       puts "  figma-bridge brief \"https://www.figma.com/design/KEY/F?node-id=1-2\" --out_dir=brief-out"
       puts "  figma-bridge lint \"https://www.figma.com/design/KEY/F?node-id=1-2\" --out=lint.md"
       puts "  figma-bridge write \"<url>\" --code_file=fix.js --with_kit=1 --confirm=true"
