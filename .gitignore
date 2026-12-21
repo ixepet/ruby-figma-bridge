@@ -6,3 +6,5 @@ spec/examples.txt
 *.gem
 datasets/private/
 datasets/holdout/
+config/mcp.toml
+config/mcp.json
