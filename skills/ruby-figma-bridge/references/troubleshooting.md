@@ -82,19 +82,21 @@ export FIGMA_OAUTH_TOKEN=your_token
 ### 401 / auth failure when using a `figd_*` personal access token
 
 `figd_*` tokens are Figma personal access tokens — the remote MCP server expects them in the
-`X-Figma-Token` header, not `Authorization: Bearer`. Switch the auth style:
+`X-Figma-Token` header, not `Authorization: Bearer`. Since v0.12.7 this is handled automatically:
+the default `auth_header = "auto"` sends any `figd_`-prefixed token via `X-Figma-Token`.
+Only force a style explicitly when needed:
 
 ```toml
 [mcp_servers.figma]
 use_remote = true
 bearer_token_env_var = "FIGMA_ACCESS_TOKEN"
-auth_header = "x-figma-token"
+auth_header = "x-figma-token"   # or "bearer" / "none" to force
 ```
 ```bash
 export FIGMA_ACCESS_TOKEN=figd_xxx
 ```
 
-`auth_header` accepts `bearer` (default, OAuth tokens) / `x-figma-token` (PAT) / `none`.
+`auth_header` accepts `auto` (default) / `bearer` / `x-figma-token` / `none`.
 
 ### `配置里缺少 [mcp_servers.figma]` (missing [mcp_servers.figma] in config)
 
@@ -242,19 +244,20 @@ export FIGMA_OAUTH_TOKEN=your_token
 ### 用 `figd_*` 个人访问令牌时 401 / 鉴权失败
 
 `figd_*` 是 Figma 个人访问令牌——远程 MCP server 要求它走 `X-Figma-Token` 头，而不是
-`Authorization: Bearer`。切换鉴权头样式：
+`Authorization: Bearer`。v0.12.7 起自动处理：默认 `auth_header = "auto"` 会把 `figd_` 开头的
+令牌自动改走 `X-Figma-Token`。仅在需要强制时才显式指定：
 
 ```toml
 [mcp_servers.figma]
 use_remote = true
 bearer_token_env_var = "FIGMA_ACCESS_TOKEN"
-auth_header = "x-figma-token"
+auth_header = "x-figma-token"   # 或 "bearer" / "none" 强制
 ```
 ```bash
 export FIGMA_ACCESS_TOKEN=figd_xxx
 ```
 
-`auth_header` 可选 `bearer`（默认，OAuth token）/ `x-figma-token`（个人访问令牌）/ `none`。
+`auth_header` 可选 `auto`（默认）/ `bearer` / `x-figma-token` / `none`。
 
 ### `配置里缺少 [mcp_servers.figma]`
 

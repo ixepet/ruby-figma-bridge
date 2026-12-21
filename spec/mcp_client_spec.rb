@@ -187,6 +187,20 @@ RSpec.describe RubyFigmaBridge::McpClient do
       expect(init_req[:headers]["authorization"]).to eq("Bearer T")
     end
 
+    it "auto detects figd_* personal access tokens" do
+      client_with("auto", "figd_TEST").connect!
+      init_req = @server.requests.find { |r| r[:method] == "initialize" }
+      expect(init_req[:headers]["x-figma-token"]).to eq("figd_TEST")
+      expect(init_req[:headers]).not_to have_key("authorization")
+    end
+
+    it "explicit bearer stays strict even for figd_* tokens" do
+      client_with("bearer", "figd_TEST").connect!
+      init_req = @server.requests.find { |r| r[:method] == "initialize" }
+      expect(init_req[:headers]["authorization"]).to eq("Bearer figd_TEST")
+      expect(init_req[:headers]).not_to have_key("x-figma-token")
+    end
+
     it "sends X-Figma-Token for figd_* personal access tokens" do
       client_with("x-figma-token", "figd_TEST").connect!
       init_req = @server.requests.find { |r| r[:method] == "initialize" }

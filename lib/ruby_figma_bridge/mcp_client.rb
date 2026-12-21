@@ -4,8 +4,8 @@
 # 这正是 Codex 在 config.toml 里配了 [mcp_servers.figma] url=... 后内部做的事：
 #   initialize → notifications/initialized → tools/list → tools/call
 # 鉴权：远程 https://mcp.figma.com/mcp 支持两种令牌，由 auth_header 配置切换（见 McpClient::AUTH_STYLES）：
-#   OAuth token → Authorization: Bearer（默认，bearer_token_env_var）
-#   Figma 个人访问令牌（figd_*）→ X-Figma-Token（auth_header = "x-figma-token"）
+#   OAuth token → Authorization: Bearer
+#   Figma 个人访问令牌（figd_*）→ X-Figma-Token（默认 auto 按前缀自动识别，也可显式指定）
 # 本地桌面 http://127.0.0.1:3845/mcp 免 token（Figma 桌面端 Dev Mode 里启用 MCP server）。
 
 require "net/http"
@@ -20,11 +20,13 @@ module RubyFigmaBridge
     # （server 升级协议后握手失败时无需改代码）
     PROTOCOL_VERSION = ENV["MCP_PROTOCOL_VERSION"] || "2025-06-18"
 
-    # 鉴权头样式（auth_header 配置项，默认 bearer 保持向后兼容）：
+    # 鉴权头样式（auth_header 配置项，默认 auto）：
+    #   auto          → figd_ 开头的个人访问令牌走 X-Figma-Token，其余走 Authorization: Bearer
     #   bearer        → Authorization: Bearer <token>（OAuth token，codex bearer_token_env_var 同款）
     #   x-figma-token → X-Figma-Token: <token>（Figma 个人访问令牌 figd_*，远程 MCP 要求此头）
     #   none          → 不发送任何鉴权头（本地桌面 server）
     AUTH_STYLES = {
+      "auto" => :auto,
       "bearer" => :bearer,
       "authorization" => :bearer,
       "x-figma-token" => :figma_token,
@@ -34,10 +36,10 @@ module RubyFigmaBridge
 
     attr_reader :session_id, :server_info
 
-    def initialize(url:, bearer_token: nil, auth_header: "bearer", name: "figma-bridge", version: "0.1.0")
+    def initialize(url:, bearer_token: nil, auth_header: "auto", name: "figma-bridge", version: "0.1.0")
       style = AUTH_STYLES[auth_header.to_s.downcase.strip]
       unless style
-        raise McpError, "未知的 auth_header: #{auth_header.inspect}（可选 bearer / x-figma-token / none）"
+        raise McpError, "未知的 auth_header: #{auth_header.inspect}（可选 auto / bearer / x-figma-token / none）"
       end
       @uri = URI.parse(url)
       @bearer_token = bearer_token
@@ -114,7 +116,9 @@ module RubyFigmaBridge
       req["Content-Type"] = "application/json"
       req["Accept"] = "application/json, text/event-stream"
       if @bearer_token && !@bearer_token.empty? && @auth_style != :none
-        case @auth_style
+        style = @auth_style
+        style = @bearer_token.start_with?("figd_") ? :figma_token : :bearer if style == :auto
+        case style
         when :bearer then req["Authorization"] = "Bearer #{@bearer_token}"
         when :figma_token then req["X-Figma-Token"] = @bearer_token
         end

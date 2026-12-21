@@ -187,6 +187,21 @@ class TestMcpClient < Minitest::Test
     refute init_req[:headers].key?("authorization")
   end
 
+  def test_auth_header_auto_detects_figd_prefix
+    c = RubyFigmaBridge::McpClient.new(url: "http://127.0.0.1:#{@server.port}/mcp",
+                                       bearer_token: "figd_AUTO")
+    c.connect!
+    init_req = @server.requests.find { |r| r[:method] == "initialize" }
+    assert_equal "figd_AUTO", init_req[:headers]["x-figma-token"]
+    refute init_req[:headers].key?("authorization")
+    # 非 figd_ token 走 Bearer
+    c2 = RubyFigmaBridge::McpClient.new(url: "http://127.0.0.1:#{@server.port}/mcp",
+                                        bearer_token: "oauth-style")
+    c2.connect!
+    init2 = @server.requests.select { |r| r[:method] == "initialize" }.last
+    assert_equal "Bearer oauth-style", init2[:headers]["authorization"]
+  end
+
   def test_auth_header_none_sends_nothing
     c = RubyFigmaBridge::McpClient.new(url: "http://127.0.0.1:#{@server.port}/mcp",
                                        bearer_token: "TEST_TOKEN", auth_header: "none")

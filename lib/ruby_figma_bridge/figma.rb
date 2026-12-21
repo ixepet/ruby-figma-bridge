@@ -54,7 +54,7 @@ module RubyFigmaBridge
     token_key = cfg_get(srv, "bearer_token_env_var", "bearerTokenEnvVar").to_s
     token = token_key.empty? ? nil : ENV[token_key]
     auth_header = cfg_get(srv, "auth_header", "authHeader").to_s
-    auth_header = "bearer" if auth_header.empty?
+    auth_header = "auto" if auth_header.empty?
     info = cfg_get(srv, "client_info", "clientInfo") || {}
     client = McpClient.new(url: url, bearer_token: token, auth_header: auth_header,
                            name: info["name"] || "figma-bridge", version: info["version"] || "0.3.0")
