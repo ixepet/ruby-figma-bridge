@@ -8,3 +8,13 @@ datasets/private/
 datasets/holdout/
 config/mcp.toml
 config/mcp.json
+
+# 内部开发文档（不公开）
+docs/debug-log-*
+docs/execution-report-*
+docs/execution-plan.md
+docs/lint/
+docs/polish-log-*
+docs/practice-*
+docs/snapshots/
+docs/js/
