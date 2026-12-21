@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## v0.16.4 — Budget probe speedup, explicit design re-pull (`run --refresh`)
+
+Merged from `feat/v0170-misc`; shipped as a patch-line release rather than 0.17.0 since both
+items are additive refinements of existing commands:
+
+- **`fetch --budget` deep-collapse probe** (`design_format.rb`): exponential batch detection +
+  in-batch binary search replaces the linear per-fold scan — full-tree re-renders drop from
+  O(fold count) to O(log fold count), output verified byte-identical (3000-node tree: 552 ms → 217 ms);
+  probing runs with pruning disabled (`prune:false`) and prunes once before emit, so undo/replay
+  of batch probes can't corrupt results
+- **`run --refresh=true`** (`figma-run.rb`): re-pulls the design screenshot through MCP before
+  diffing (figma-screenshot flow reused in-library). Strictly opt-in — no implicit network wait in
+  MCP-less environments; every failure path (no config / no MCP / no inline base64) warns and falls
+  back to the existing design image; the missing-design `next_action` now mentions the flag
+- **Tests**: +1 `figma_run_spec` example (refresh fallback with unreachable MCP — pipeline intact)
+
 ## v0.16.3 — Cross-platform test fix: shell-free bin listing
 
 - **`test/test_scripts.rb`**: `test_bin_lists_all_commands` ran the CLI through backticks with
@@ -574,6 +590,20 @@ best ideas in Ruby. Full findings: `docs/node-ecosystem-borrowing.md`.
 # 中文版
 
 # CHANGELOG
+
+## v0.16.4 —— 预算探测提速、run --refresh 显式重拉设计图
+
+来自 `feat/v0170-misc` 分支合并；两项均为既有命令的增量优化，按补丁版本发布而非 0.17.0：
+
+- **`fetch --budget` 深度折叠探测**（`design_format.rb`）：指数批探测 + 批内二分替代逐个折叠
+  的线性扫描——整树重渲染从 O(折叠数) 降到 O(log 折叠数)，输出逐字节一致（3000 节点：
+  552ms → 217ms）；探测期关闭剪枝（`prune:false`）、输出前统一剪一次，批量探测的
+  撤销/重放不会与剪枝副作用互踩
+- **`run --refresh=true`**（`figma-run.rb`）：比对前先经 MCP 重拉设计截图（库内复用
+  figma-screenshot 流程）。严格显式开启——无 MCP 环境不隐式联网等待；无配置/无 MCP/
+  响应无内联 base64 等失败路径一律 warn 后回退既有设计图；缺图时的 `next_action`
+  同步提示该开关
+- **测试**：`figma_run_spec` 新增 1 例（MCP 不可达时 --refresh 回退，流水线照常）
 
 ## v0.16.3 —— 跨平台测试修复：bin 列表断言不再经过 shell
 

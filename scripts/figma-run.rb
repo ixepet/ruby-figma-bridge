@@ -9,7 +9,7 @@
 #        ruby bin/ruby-figma figma-run --render=render.png --design=design.png --threshold=8 --driver=chunky_png
 #        ruby bin/ruby-figma figma-run --render=render.png --pass_threshold=1 --out_dir=my-rounds/r1
 #        ruby bin/ruby-figma figma-run --render=render.png --distill=true       # 三行回传（目标/现状/下一步）
-#        ruby bin/ruby-figma figma-run --render=render.png --refresh=true       # v0.17.0 先经 MCP 重拉设计截图再比
+#        ruby bin/ruby-figma figma-run --render=render.png --refresh=true       # v0.16.4 先经 MCP 重拉设计截图再比
 #        # 前置：figma-bridge state --init "<url>" --goal="..."（或 brief --session=true）
 #        # 退出码：0=验收通过 1=输入/会话问题 2=diff 超阈值需修复
 require_relative "../lib/ruby_figma_bridge"
@@ -28,7 +28,7 @@ module FigmaRun
     "session" => nil,         # 会话文件位置覆盖（resolve ① 最高优先）
     "url" => nil,             # v0.16.0 节点 URL：用于 resolve ② 精确命中对应会话
     "node" => nil,            # v0.16.1 节点选择（resolve ③，"1-2"≡"1:2"）
-    "refresh" => false,       # v0.17.0 true=经 MCP 重拉设计截图（显式才联网，缺图时 next_action 会提示）
+    "refresh" => false,       # v0.16.4 true=经 MCP 重拉设计截图（显式才联网，缺图时 next_action 会提示）
     "distill" => false        # 只输出三行（目标/现状/下一步）
   }
 
@@ -102,7 +102,7 @@ module FigmaRun
     status.merge(goal: st.data["goal"], phase: st.data["phase"])
   end
 
-  # v0.17.0 --refresh：经 MCP 重拉设计截图（figma-screenshot 的库内复用）。
+  # v0.16.4 --refresh：经 MCP 重拉设计截图（figma-screenshot 的库内复用）。
   # 任何失败（无配置/无 MCP/无 base64）都只 warn 返回 nil，由调用方回退既有设计图。
   def refresh_design(url, out_dir)
     return nil if url.to_s.empty? || url.to_s.include?("REPLACE_ME")
@@ -174,7 +174,7 @@ module FigmaRun
 
     design = args["design"].to_s
     design = st.data["last_design_png"].to_s if design.empty?
-    # v0.17.0 --refresh=true：经 MCP 重拉设计截图（显式才联网——避免无 MCP 环境下的隐式等待/失败）。
+    # v0.16.4 --refresh=true：经 MCP 重拉设计截图（显式才联网——避免无 MCP 环境下的隐式等待/失败）。
     # 成功则更新 session 的 last_design_png；失败仅 warn，回退既有图。
     if truthy?(args["refresh"])
       got = refresh_design(args["url"].to_s.empty? ? st.data["url"].to_s : args["url"], out_dir)

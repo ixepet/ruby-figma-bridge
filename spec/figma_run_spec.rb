@@ -88,7 +88,7 @@ RSpec.describe "figma-run 命令 (scripts/figma-run.rb)" do
       expect(code2).to eq(1)
     end
 
-    it "v0.17.0 --refresh=true 且 MCP 不可达：回退既有设计图，流水线照常（配置指向不存在文件保证确定性）" do
+    it "v0.16.4 --refresh=true 且 MCP 不可达：回退既有设计图，流水线照常（配置指向不存在文件保证确定性）" do
       init_session
       captured = nil
       differ = lambda do |**kw|

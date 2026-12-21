@@ -100,7 +100,7 @@ state --init → brief --session=true → implement → run → [status routing]
 1. `ruby-figma-bridge state --init <url> --goal="..."` — open (or auto-route into) a per-frame session
 2. `ruby-figma-bridge brief <url> --out_dir=brief-out --session=true` — generate the brief (records into session)
 3. Implement according to the brief
-4. `ruby-figma-bridge run --render=render.png` — one round: diff + region attribution + recipe draft + phase advance
+4. `ruby-figma-bridge run --render=render.png` — one round: diff + region attribution + recipe draft + phase advance (`--refresh=true` re-pulls the design screenshot via MCP first)
 5. Read `status`: `DONE` → archive; `NEEDS_FIX` → fill `TODO:bbox` targets in the draft, `write --recipe=… --dry_run=true`, then `--confirm=true`
 6. `ruby-figma-bridge version <url> --title="v1"` (auto-records into session)
 7. Lost track? `ruby-figma-bridge state --distill=true` answers goal / status / next step; `state --all` lists all frames
@@ -262,7 +262,7 @@ state --init → brief --session=true → 实现 → run → [status 路由] →
 1. `ruby-figma-bridge state --init <url> --goal="..."` — 开会话（每 frame 独立；多 frame 自动路由）
 2. `ruby-figma-bridge brief <url> --out_dir=brief-out --session=true` — 生成 brief（自动入档）
 3. 按 brief 实现
-4. `ruby-figma-bridge run --render=render.png` — 一轮：diff + 区域归因 + recipe 草案 + 阶段推进
+4. `ruby-figma-bridge run --render=render.png` — 一轮：diff + 区域归因 + recipe 草案 + 阶段推进（`--refresh=true` 先经 MCP 重拉设计截图）
 5. 读 `status`：`DONE` → 存档；`NEEDS_FIX` → 草案补 `TODO:bbox` 节点名 → `write --recipe=… --dry_run=true` → `--confirm=true`
 6. `ruby-figma-bridge version <url> --title="v1"`（自动入档 versions_saved）
 7. 迷失方向时：`state --distill=true` 三行（目标/现状/下一步）；`state --all` 总览所有 frame

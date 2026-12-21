@@ -378,6 +378,7 @@ color (hex pair) → text_edge. `DiffAttribution`'s previously dead `regions` br
 ./bin/ruby-figma-bridge state --init "<url>" --goal="实现登录卡片"   # create .ruby-figma-bridge/session.json
 ./bin/ruby-figma-bridge state            # where am I: phase + next_action command strings
 ./bin/ruby-figma-bridge run --render=render.png                     # one round: diff → attribution → recipe draft → phase advance
+./bin/ruby-figma-bridge run --render=render.png --refresh=true      # re-pull the design screenshot via MCP before diffing
 ./bin/ruby-figma-bridge state --distill=true                        # three lines: goal / status / next step
 ./bin/ruby-figma-bridge fetch "<url>" --output_format=tree --budget=1200   # rank-then-fit context budget
 ```
@@ -796,6 +797,7 @@ missing/extra → offset（精确 dx,dy）→ color（色值对）→ text_edge 
 ./bin/ruby-figma-bridge state --init "<url>" --goal="实现登录卡片"   # 建 .ruby-figma-bridge/session.json
 ./bin/ruby-figma-bridge state            # 我在哪：phase + next_action（具体命令串）
 ./bin/ruby-figma-bridge run --render=render.png                     # 一轮：diff→归因→recipe 草案→阶段推进
+./bin/ruby-figma-bridge run --render=render.png --refresh=true      # 比对前先经 MCP 重拉设计截图
 ./bin/ruby-figma-bridge state --distill=true                        # 三行：目标 / 现状 / 下一步
 ./bin/ruby-figma-bridge fetch "<url>" --output_format=tree --budget=1200   # 排序装预算
 ```

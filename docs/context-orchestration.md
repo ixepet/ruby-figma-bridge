@@ -35,6 +35,8 @@ editor; FigmaToCode ships only an agent guide) — the vertical is open, the pat
 5. **`fetch --budget=N`**: importance-ranked, three-stage-degrading design output that fits a token
    budget (Aider-style, domain rules instead of PageRank); `folded` id list enables reverse fetch of
    exactly what was collapsed. Placeholder runs merge so folding never eats the budget it saves.
+   v0.16.4: the deep-collapse probe switched to exponential batch scan + in-batch binary search —
+   byte-identical output with O(log n) full-tree re-renders (3000-node tree: 552 ms → 217 ms).
 
 ## Known boundaries (documented, deliberate)
 
@@ -89,7 +91,9 @@ FigmaToCode 只有 agent guide）——领域空白，而模式已被验证。
 4. **journal 压缩**：rounds 超 20 条折叠进 `journal_memory`（progress 行 + 去重 todos），
    纯 Ruby 规则——我们的数据本来就是结构化的，不需要 LLM
 5. **`fetch --budget=N`**：重要性排序 + 三级降级的设计树预算输出（Aider 思路的领域规则版）；
-   `folded` id 清单支持精确反向展开；连续占位合并保证"折叠不会把省下的预算吃回去"
+   `folded` id 清单支持精确反向展开；连续占位合并保证"折叠不会把省下的预算吃回去"；
+   v0.16.4 深度折叠探测改为指数批探测 + 批内二分（输出逐字节一致，整树重渲染 O(log n)，
+   3000 节点：552ms → 217ms）
 
 ## 已知边界（有意为之，已文档化）
 

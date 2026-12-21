@@ -256,7 +256,7 @@ module RubyFigmaBridge
     end
 
     # 把 entry 折叠为一行占位 "[collapsed: 名称 id, N nodes]"（保留父引用 id/name），记入 folded 清单。
-    # v0.17.0 返回撤销记录 [parent, index, original_node, folded_size_before]（批量探测回退用）
+    # v0.16.4 返回撤销记录 [parent, index, original_node, folded_size_before]（批量探测回退用）
     def fold!(entry, folded)
       node = entry[:node]
       label = "[collapsed: #{[node["name"], node["id"]].compact.join(" ")}, #{count_subtree(node)} nodes]"
@@ -325,7 +325,7 @@ module RubyFigmaBridge
       acc
     end
 
-    # 超限判定。prune:false 供 v0.17.0 探测/二分使用（避免剪枝副作用与撤销重放互踩，
+    # 超限判定。prune:false 供 v0.16.4 探测/二分使用（避免剪枝副作用与撤销重放互踩，
     # 估算偏保守——未引用全局计入 token 可能多折几个，最终 finish_budget 统一剪枝只会更小）。
     def over_budget?(body, dedup, format, limit, prune: true)
       prune_globals!(body, dedup) if prune
@@ -363,7 +363,7 @@ module RubyFigmaBridge
 
       if over_budget?(body, dedup, format, limit)
         strategy = "collapse_deep"
-        # v0.17.0 指数批探测 + 批内二分：整树重渲染从 O(折叠数) 降到 O(log 折叠数)。
+        # v0.16.4 指数批探测 + 批内二分：整树重渲染从 O(折叠数) 降到 O(log 折叠数)。
         # 探测与二分一律 prune:false（剪枝延后到 finish_budget，撤销重放才安全）；
         # 结果与旧版"逐个折到装得下"一致（二分找回恰好装下的最少折叠数）。
         step = 1
@@ -433,7 +433,7 @@ module RubyFigmaBridge
     end
 
     def finish_budget(body, dedup, format, limit, folded, strategy)
-      prune_globals!(body, dedup) # v0.17.0：探测期不剪枝，输出前统一剪一次
+      prune_globals!(body, dedup) # v0.16.4：探测期不剪枝，输出前统一剪一次
       globals = dedup.invert.transform_values { |sig| JSON.parse(sig) }
       n = folded.size
       case format.to_s
