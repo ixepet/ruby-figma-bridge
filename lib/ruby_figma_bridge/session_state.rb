@@ -141,6 +141,39 @@ module RubyFigmaBridge
       File.join(base_dir, SESSIONS_DIRNAME, INDEX_FILENAME)
     end
 
+    # v0.16.1 原子写：同目录临时文件 + rename（POSIX 同文件系统内 rename 原子），
+    # 崩溃/并发交错不再留下半截 JSON（损坏重建仍保留作最后防线）
+    def self.atomic_write(path, content)
+      tmp = "#{path}.tmp-#{Process.pid}-#{rand(1000)}"
+      File.write(tmp, content)
+      File.rename(tmp, path)
+    rescue StandardError
+      File.delete(tmp) if tmp && File.exist?(tmp)
+      raise
+    end
+
+    # 索引读-改-写全程持 flock（防并发丢更新 / default 抖动）；
+    # 文件系统不支持锁（ENOSYS/ENOTSUP 等）时降级为无锁继续，不阻断主流程
+    def self.with_index_lock(base_dir = DEFAULT_BASE_DIR)
+      lock_path = File.join(base_dir, SESSIONS_DIRNAME, ".index.lock")
+      FileUtils.mkdir_p(File.dirname(lock_path))
+      File.open(lock_path, "w") do |lf|
+        begin
+          lf.flock(File::LOCK_EX)
+        rescue StandardError
+          # 无锁继续
+        end
+        begin
+          yield
+        ensure
+          begin
+            lf.flock(File::LOCK_UN)
+          rescue StandardError
+          end
+        end
+      end
+    end
+
     def self.blank_index
       { "version" => INDEX_VERSION, "sessions" => [], "default" => nil }
     end
@@ -220,42 +253,46 @@ module RubyFigmaBridge
       path = data["path"].to_s
       return nil if path.empty?
 
-      idx = index_load(base_dir) || blank_index
-      entry = index_entry(data, path)
-      old = idx["sessions"].find { |s| s["path"] == path }
-      if old
-        old.merge!(entry)
-      else
-        idx["sessions"] << entry
+      with_index_lock(base_dir) do
+        idx = index_load(base_dir) || blank_index
+        entry = index_entry(data, path)
+        old = idx["sessions"].find { |s| s["path"] == path }
+        if old
+          old.merge!(entry)
+        else
+          idx["sessions"] << entry
+        end
+        if idx["default"].nil? || !idx["sessions"].any? { |s| s["path"] == idx["default"] }
+          idx["default"] = path
+        end
+        index_write(idx, base_dir)
+        idx
       end
-      if idx["default"].nil? || !idx["sessions"].any? { |s| s["path"] == idx["default"] }
-        idx["default"] = path
-      end
-      index_write(idx, base_dir)
-      idx
     end
 
     # 移除索引条目（--reset 归档时清登记）；default 被移除时顺延给最新一条
     def self.index_remove!(path, base_dir = DEFAULT_BASE_DIR)
-      idx = index_load(base_dir)
-      return nil unless idx
+      with_index_lock(base_dir) do
+        idx = index_load(base_dir)
+        next nil unless idx
 
-      path = path.to_s
-      return idx unless idx["sessions"].any? { |s| s["path"] == path }
+        path = path.to_s
+        next idx unless idx["sessions"].any? { |s| s["path"] == path }
 
-      idx["sessions"] = idx["sessions"].reject { |s| s["path"] == path }
-      if idx["default"] == path
-        newest = idx["sessions"].max_by { |s| s["updated_at"].to_s }
-        idx["default"] = newest && newest["path"]
+        idx["sessions"] = idx["sessions"].reject { |s| s["path"] == path }
+        if idx["default"] == path
+          newest = idx["sessions"].max_by { |s| s["updated_at"].to_s }
+          idx["default"] = newest && newest["path"]
+        end
+        index_write(idx, base_dir)
+        idx
       end
-      index_write(idx, base_dir)
-      idx
     end
 
     def self.index_write(idx, base_dir = DEFAULT_BASE_DIR)
       ip = index_path(base_dir)
       FileUtils.mkdir_p(File.dirname(ip))
-      File.write(ip, JSON.pretty_generate(idx))
+      atomic_write(ip, JSON.pretty_generate(idx))
       idx
     end
 
@@ -273,19 +310,24 @@ module RubyFigmaBridge
     #   ⑥ 无索引但 legacy session.json 存在 → 返回它（warn 建议 state --migrate）
     #   ⑦ 都没有 → nil
     # quiet: true 抑制 ⑤⑥ 的 stderr 提示（--all 内部探测当前命中时用）。
-    def self.resolve(explicit: nil, url: nil, node: nil, base_dir: DEFAULT_BASE_DIR, quiet: false)
+    # v0.16.1 溯源版：返回 {path:, resolved_by:, candidates:}——
+    # resolved_by ∈ explicit/url/node/sole/default/newest/legacy/none；
+    # candidates 为索引全部条目摘要（≥2 条时给出），让结构化输出自己说明"是否精确命中"，
+    # 弱模型不读 stderr 也能据此停下来问用户或补 --node。resolve() 保持原签名兼容。
+    def self.resolve_info(explicit: nil, url: nil, node: nil, base_dir: DEFAULT_BASE_DIR, quiet: false)
       e = explicit.to_s
-      return e unless e.empty?
+      return { path: e, resolved_by: "explicit", candidates: [] } unless e.empty?
 
       idx = index_load(base_dir)
       sessions = idx ? Array(idx["sessions"]) : []
+      cands = sessions.map { |s| s.slice("path", "file_key", "node_id", "goal", "phase", "updated_at") }
 
       # ② URL 精确命中（非法链接容忍，继续兜底）
       if url && !url.to_s.empty?
         begin
           p = RubyFigmaBridge.parse_figma_url(url.to_s)
           hit = sessions.find { |s| s["file_key"] == p.file_key && s["node_id"] == p.node_id }
-          return hit["path"] if hit
+          return { path: hit["path"], resolved_by: "url", candidates: cands } if hit
         rescue StandardError
           # 非 Figma 链接：不阻断解析链
         end
@@ -301,22 +343,26 @@ module RubyFigmaBridge
           narrowed = hits.select { |s| s["file_key"] == fk }
           hits = narrowed unless narrowed.empty?
         end
-        return hits.first["path"] if hits.size == 1
+        return { path: hits.first["path"], resolved_by: "node", candidates: cands } if hits.size == 1
       end
 
       # ④ 索引只有一条
-      return sessions.first["path"] if sessions.size == 1
+      return { path: sessions.first["path"], resolved_by: "sole", candidates: cands } if sessions.size == 1
 
       # ⑤ 多条：default 指向的，缺失/失效退回 updated_at 最新；warn 列候选
       if sessions.size > 1
-        cur = sessions.find { |s| s["path"] == idx["default"].to_s } ||
-              sessions.max_by { |s| s["updated_at"].to_s }
+        by = "default"
+        cur = sessions.find { |s| s["path"] == idx["default"].to_s }
+        if cur.nil?
+          cur = sessions.max_by { |s| s["updated_at"].to_s }
+          by = "newest"
+        end
         unless quiet
           warn "figma-bridge: 索引里有 #{sessions.size} 个会话，当前命中 " \
                "#{cur["node_id"] || "(无节点)"}（#{cur["goal"] || "无目标"}）；用 --node=1-2 选择其它:"
           sessions.each { |s| warn "  - #{s["node_id"] || "(无节点)"} #{s["goal"]} [#{s["phase"]}]" }
         end
-        return cur["path"]
+        return { path: cur["path"], resolved_by: by, candidates: cands }
       end
 
       # ⑥ legacy 单文件兜底（未迁移只 warn 一次，行为不变）
@@ -324,11 +370,15 @@ module RubyFigmaBridge
       if File.exist?(legacy)
         warn "figma-bridge: 使用旧版单文件会话 #{legacy}（未入索引），" \
              "建议 figma-bridge state --migrate=true 升级为多节点会话" unless quiet
-        return legacy
+        return { path: legacy, resolved_by: "legacy", candidates: [] }
       end
 
       # ⑦ 都没有
-      nil
+      { path: nil, resolved_by: "none", candidates: [] }
+    end
+
+    def self.resolve(explicit: nil, url: nil, node: nil, base_dir: DEFAULT_BASE_DIR, quiet: false)
+      resolve_info(explicit: explicit, url: url, node: node, base_dir: base_dir, quiet: quiet)[:path]
     end
 
     # 初始化类动作（state --init / brief --session=true）的目标路径：
@@ -396,7 +446,7 @@ module RubyFigmaBridge
         return target
       end
       FileUtils.mkdir_p(File.dirname(target))
-      File.write(target, JSON.pretty_generate(data))
+      atomic_write(target, JSON.pretty_generate(data))
       File.rename(legacy, backup)
       index_upsert!(data.merge("path" => target), base_dir)
       target
@@ -543,7 +593,7 @@ module RubyFigmaBridge
       dir = File.dirname(@path)
       FileUtils.mkdir_p(dir) unless dir.empty? || dir == "."
       @data["updated_at"] = now_iso
-      File.write(@path, JSON.pretty_generate(@data))
+      self.class.atomic_write(@path, JSON.pretty_generate(@data))
       auto_index(dir)
       self
     end

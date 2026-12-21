@@ -392,6 +392,9 @@ the model fills them in; writes still require `--confirm=true`.
 ```
 Seven-level `resolve` (explicit > URL > --node > sole > default > legacy > nil); index self-heals
 from corrupt backups; `run` round dirs are node-isolated; `brief` refuses cross-node progress writes.
+Since v0.16.1: session/index writes are atomic (tmp+rename) and index read-modify-write holds a
+flock; `state`/`run` emit `session_resolution` (resolved_by + candidates) and warn in
+`--distill`/`next_action` on non-exact hits — no stderr reading required.
 
 ## 5. The Full Landscape of Figma's Open Capabilities and How to Exploit Them (added in v0.2)
 
@@ -803,6 +806,9 @@ recipe 草案的 target 是 `TODO:bbox(…)` 占位——命名即地址，由�
 ```
 七级 resolve（显式 > URL > --node > 唯一 > default > legacy > nil）；索引损坏自动备份重建；
 run 轮次目录按节点隔离；brief 拒绝跨节点串写进度。
+v0.16.1 起：会话与索引均为原子写（tmp+rename）且索引读改写持 flock；`state`/`run` 输出携带
+`session_resolution`（resolved_by + candidates），非精确命中在 `--distill` 与 `next_action` 里
+显式警示——不读 stderr 也知道"会话不是精确选出的"。
 
 ## 五、Figma 开放能力全景与"巧妙利用"（v0.2 新增）
 
