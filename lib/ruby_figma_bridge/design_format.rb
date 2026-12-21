@@ -255,16 +255,27 @@ module RubyFigmaBridge
       acc
     end
 
-    # 把 entry 折叠为一行占位 "[collapsed: 名称 id, N nodes]"（保留父引用 id/name），记入 folded 清单
+    # 把 entry 折叠为一行占位 "[collapsed: 名称 id, N nodes]"（保留父引用 id/name），记入 folded 清单。
+    # v0.17.0 返回撤销记录 [parent, index, original_node, folded_size_before]（批量探测回退用）
     def fold!(entry, folded)
       node = entry[:node]
       label = "[collapsed: #{[node["name"], node["id"]].compact.join(" ")}, #{count_subtree(node)} nodes]"
       placeholder = { "id" => node["id"], "name" => node["name"], "collapsed" => label }
       parent = entry[:parent]
+      idx = nil
       if parent["children"].is_a?(Array) && (i = parent["children"].index(node))
+        idx = i
         parent["children"][i] = placeholder
       end
       folded << { "id" => node["id"], "name" => node["name"], "depth" => entry[:depth] }
+      [parent, idx, node, folded.size]
+    end
+
+    # 撤销单条折叠记录（restore 需按 fold 逆序调用；fsize=折叠后 folded 长度，本条在 fsize-1）
+    def restore!(undo, folded)
+      parent, idx, original, fsize = undo
+      parent["children"][idx] = original if idx && parent["children"].is_a?(Array)
+      folded.slice!((fsize - 1)..-1) if folded.size >= fsize
     end
 
     # 连续 ≥3 个折叠占位合并为一行（否则占位行自身会把预算吃回去——实测 30 个离屏
@@ -314,10 +325,10 @@ module RubyFigmaBridge
       acc
     end
 
-    # 超限判定（有副作用：渲染前先剪无引用全局样式）。每轮重渲染估算，O(n²) 量级，
-    # 对设计树规模（数百节点）足够快。
-    def over_budget?(body, dedup, format, limit)
-      prune_globals!(body, dedup)
+    # 超限判定。prune:false 供 v0.17.0 探测/二分使用（避免剪枝副作用与撤销重放互踩，
+    # 估算偏保守——未引用全局计入 token 可能多折几个，最终 finish_budget 统一剪枝只会更小）。
+    def over_budget?(body, dedup, format, limit, prune: true)
+      prune_globals!(body, dedup) if prune
       estimate_tokens(render_plain(body, dedup, format)) > limit
     end
 
@@ -346,17 +357,46 @@ module RubyFigmaBridge
           fold!(e, folded)
         end
         merge_placeholder_runs!(body)
+        # 探测阶段统一 prune:false，这里对最终树做一次真剪枝再判超限
+        prune_globals!(body, dedup)
       end
 
       if over_budget?(body, dedup, format, limit)
         strategy = "collapse_deep"
-        while over_budget?(body, dedup, format, limit)
-          cands = index_nodes(body, 0, []).select { |x| x[:depth] > 0 && x[:node]["children"].is_a?(Array) }
-          worst = cands.min_by { |x| [-x[:depth], subtree_score(x[:node])] }
-          break unless worst
-          fold!(worst, folded)
+        # v0.17.0 指数批探测 + 批内二分：整树重渲染从 O(折叠数) 降到 O(log 折叠数)。
+        # 探测与二分一律 prune:false（剪枝延后到 finish_budget，撤销重放才安全）；
+        # 结果与旧版"逐个折到装得下"一致（二分找回恰好装下的最少折叠数）。
+        step = 1
+        fit_batch = nil
+        loop do
+          batch = []
+          step.times do
+            cands = index_nodes(body, 0, []).select { |x| x[:depth] > 0 && x[:node]["children"].is_a?(Array) && !x[:node]["collapsed"] }
+            worst = cands.min_by { |x| [-x[:depth], subtree_score(x[:node])] }
+            break unless worst
+            batch << [worst, fold!(worst, folded)]
+          end
+          break if batch.empty?
+          if !over_budget?(body, dedup, format, limit, prune: false)
+            fit_batch = batch
+            break
+          end
+          step *= 2
         end
-        merge_placeholder_runs!(body)
+        if fit_batch
+          fit_batch.reverse_each { |(_, undo)| restore!(undo, folded) } # 整批回退
+          lo = 0
+          hi = fit_batch.size
+          while lo < hi
+            mid = (lo + hi) / 2
+            trial = fit_batch.first(mid).map { |(e, _)| fold!(e, folded) }
+            ok = !over_budget?(body, dedup, format, limit, prune: false)
+            trial.reverse_each { |u| restore!(u, folded) }
+            if ok then hi = mid else lo = mid + 1 end
+          end
+          fit_batch.first(lo).each { |(e, _)| fold!(e, folded) }
+          merge_placeholder_runs!(body)
+        end
       end
 
       if over_budget?(body, dedup, format, limit)
@@ -393,6 +433,7 @@ module RubyFigmaBridge
     end
 
     def finish_budget(body, dedup, format, limit, folded, strategy)
+      prune_globals!(body, dedup) # v0.17.0：探测期不剪枝，输出前统一剪一次
       globals = dedup.invert.transform_values { |sig| JSON.parse(sig) }
       n = folded.size
       case format.to_s

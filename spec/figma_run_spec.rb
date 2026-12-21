@@ -87,6 +87,27 @@ RSpec.describe "figma-run 命令 (scripts/figma-run.rb)" do
       expect(status2[:message]).to include("--design")
       expect(code2).to eq(1)
     end
+
+    it "v0.17.0 --refresh=true 且 MCP 不可达：回退既有设计图，流水线照常（配置指向不存在文件保证确定性）" do
+      init_session
+      captured = nil
+      differ = lambda do |**kw|
+        captured = kw
+        fake_diff(0.5)
+      end
+      begin
+        ENV["RUBY_FIGMA_BRIDGE_CONFIG"] = File.join(@tmp, "no-such-config.toml")
+        status, code = FigmaRun.pipeline(
+          { "session" => sp, "render" => @render, "design" => @design, "refresh" => true },
+          differ: differ
+        )
+      ensure
+        ENV.delete("RUBY_FIGMA_BRIDGE_CONFIG")
+      end
+      expect(code).to eq(0)
+      expect(captured[:design]).to eq(@design) # 未替换为不存在的重拉图
+      expect(status[:status]).to eq(RubyFigmaBridge::Status::DONE)
+    end
   end
 
   describe "fail 分支（注入假 diff：mismatch 超验收线）" do
