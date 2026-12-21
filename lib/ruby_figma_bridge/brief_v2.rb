@@ -136,5 +136,29 @@ module RubyFigmaBridge
       end
       points
     end
+
+    # 响应式 frame 命名约定（借鉴 FigmaToCode）：同一布局的多个断点版本命名为
+    # "<基名> @ <宽度>"（如 "Catalog @ 360" / "Catalog @768px"）。
+    # 从 LayerLint 解析树收集，≥2 个同基名才成组；最小宽度为 fallback（窄屏兜底）。
+    RESPONSIVE_NAME_RE = /\A(.+?)\s*@\s*(\d+)\s*(?:px)?\s*\z/i
+
+    def self.detect_responsive_variants(root_node)
+      groups = {}
+      walk_layer(root_node) do |n|
+        m = n.name.to_s.match(RESPONSIVE_NAME_RE)
+        next unless m
+        (groups[m[1].strip] ||= []) << { name: n.name, id: n.id, width: m[2].to_i }
+      end
+      groups.select { |_base, vs| vs.size >= 2 }.map do |base, vs|
+        sorted = vs.sort_by { |v| v[:width] }
+        { base: base, fallback_width: sorted.first[:width], variants: sorted }
+      end
+    end
+
+    def self.walk_layer(node, &blk)
+      return unless node
+      yield node
+      (node.children || []).each { |c| walk_layer(c, &blk) }
+    end
   end
 end

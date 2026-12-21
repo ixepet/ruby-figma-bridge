@@ -37,6 +37,9 @@ env_override = "FIGMA_MCP_URL"                # 环境变量可整体覆盖 url
 # 注意：远程 mcp.figma.com 只接受 OAuth（figd_ PAT 实测 401，两种头都不行）；
 # X-Figma-Token 适用于 Figma REST API 与本地 Dev Mode MCP（实测可用）等接受 PAT 的端点。
 auth_header = "auto"
+# 代理：env（默认，尊重 HTTP_PROXY/HTTPS_PROXY/NO_PROXY 环境变量）
+# | none（无视环境变量强制直连）| 显式代理 URL，如 "http://127.0.0.1:7890"
+proxy = "env"
 
 [mcp_servers.figma.client_info]
 name = "ruby-figma-bridge"

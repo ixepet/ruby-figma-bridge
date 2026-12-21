@@ -26,9 +26,11 @@ module RubyFigmaBridge
   end
 
   def self.build_brief(figma, node_id:, languages: "typescript", frameworks: "react",
-                         with_motion: false, child_batch_limit: 20, screenshot_out: nil)
+                         with_motion: false, child_batch_limit: 20, screenshot_out: nil,
+                         responsive_check: false)
     target = { file_key: figma.file_key, node_id: node_id }
     brief = { target: target, generated_at: Time.now.utc.strftime("%Y-%m-%dT%H:%M:%SZ") }
+    meta = nil
 
     design = figma.get_design_context(node_id: node_id, clientLanguages: languages,
                                       clientFrameworks: frameworks, skillNames: "figma-design-to-code")
@@ -98,6 +100,19 @@ module RubyFigmaBridge
       warn "build_brief: 未传 screenshot_out，截图 base64 保留在返回结构中（可能很大）；建议传 screenshot_out 落地为文件"
       brief[:screenshot] = shot
     end
+    # 响应式 frame 命名识别（"<基名> @ 360" 约定，借鉴 FigmaToCode）。
+    # 默认关闭：非 sparse 路径要多打一次 get_metadata，远程额度稀缺时按需开启。
+    if responsive_check
+      begin
+        meta ||= figma.get_metadata(node_id: node_id)
+        root = LayerLint.parse_tree(LayerLint.extract_xml(meta))
+        variants = BriefV2.detect_responsive_variants(root)
+        brief[:responsive_variants] = variants unless variants.empty?
+      rescue StandardError => e
+        warn "  响应式变体识别跳过: #{e.message[0, 120]}"
+      end
+    end
+
     brief[:fidelity_checklist] = FIDELITY_CHECKLIST
     brief
   end
