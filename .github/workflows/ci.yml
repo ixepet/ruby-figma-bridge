@@ -62,8 +62,9 @@ jobs:
 
       - name: Check no real tokens in repo
         run: |
-          # 确保没有真实 token 泄漏
-          if grep -r "FIGMA_OAUTH_TOKEN=" --include="*.toml" --include="*.rb" --include="*.md" . | grep -v "ENV\|env_var\|example\|YOUR\|your\|replace\|REPLACE"; then
+          # 确保没有真实 token 泄漏：只匹配看起来像真实值的字面量（≥16 个 token 字符）。
+          # 占位形式（$(cat ...)、<token>、your_token、figd_xxx 等短示例）天然不匹配。
+          if grep -rE "FIGMA_OAUTH_TOKEN=[A-Za-z0-9_:-]{16,}" --include="*.toml" --include="*.rb" --include="*.md" . | grep -vE "YOUR|your|REPLACE|replace|example"; then
             echo "可能的 token 泄漏！"
             exit 1
           fi
