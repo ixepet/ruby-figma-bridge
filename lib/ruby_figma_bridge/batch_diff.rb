@@ -41,7 +41,9 @@ module RubyFigmaBridge
         diff_out = File.join(diff_dir, "#{File.basename(name, '.*')}_diff.png")
         res = PixelDiff.compare(design: File.join(expected, name), render: File.join(actual, name),
                                 out: diff_out, threshold: threshold, driver: driver, max_pixels: max_pixels,
-                                metric: metric, include_aa: include_aa, diff_style: diff_style, diff_mask: diff_mask)
+                                metric: metric, include_aa: include_aa, diff_style: diff_style, diff_mask: diff_mask,
+                                # 批量报告（ITEM_KEYS）不消费 regions，关闭聚类省纯 Ruby 开销；单图模式默认开
+                                regions: false)
         failed = threshold_pixel ? res[:mismatch_pixels] > threshold_pixel : res[:mismatch_pct] > threshold_rate
         item = { name: name, status: failed ? "failed" : "passed", diff_image: diff_out }
         ITEM_KEYS.each { |k| item[k] = res[k] }

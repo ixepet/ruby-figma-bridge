@@ -1,5 +1,5 @@
 # lib/ruby_figma_bridge/version.rb
 # gem 版本号。变更时同步更新 CHANGELOG.md。
 module RubyFigmaBridge
-  VERSION = "0.13.0"
+  VERSION = "0.14.0"
 end

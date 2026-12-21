@@ -116,7 +116,7 @@ snapshot → sync --json → [status routing] → write --recipe --dry_run → c
 | Environment self-check | `ruby-figma-bridge doctor --json` | `ok`, `checks[].status` | Fix failing items per hint |
 | Generate brief | `ruby-figma-bridge brief <url> --out_dir=DIR` | `brief_v2.layout_skeleton` | Implement per the skeleton |
 | Layer organization lint | `ruby-figma-bridge lint <url> --json` | `status`, `issues` | Fix organization on NEEDS_FIX |
-| Pixel diff | `ruby-figma-bridge diff --design=a --render=b --json` | `status`, `top_regions`, `driver`/`fallback_used` | Generate recipe on NEEDS_FIX; on chunky fallback + oversized image, advise installing libvips |
+| Pixel diff | `ruby-figma-bridge diff --design=a --render=b --json` | `status`, `top_regions` (per-region kind/likely_cause/suggested_recipe/details), `driver`/`fallback_used` | Fix per region text (offset dx/dy, color from→to, missing/extra) — no image reading needed; generate recipe on NEEDS_FIX |
 | Batch diff | `ruby-figma-bridge diff --actual=DIR --expected=DIR --report=r.html` | `--json_report` counts | Exit 2 on failures; `--update_baseline=true` to accept |
 | REST direct read | `ruby-figma-bridge fetch <url> --what=nodes --output_format=tree` | design data (needs `FIGMA_API_KEY` PAT) | Use when MCP is unavailable or to save remote quota |
 | Recipe preview | `ruby-figma-bridge write <url> --recipe=f.json --dry_run=true` | `status`, `ops_preview` | Remove dry_run after confirmation |
@@ -274,7 +274,7 @@ snapshot → sync --json → [status 路由] → write --recipe --dry_run → �
 | 环境自检 | `ruby-figma-bridge doctor --json` | `ok`, `checks[].status` | fail 项按 hint 修复 |
 | 生成 brief | `ruby-figma-bridge brief <url> --out_dir=DIR` | `brief_v2.layout_skeleton` | 按骨架实现 |
 | 图层体检 | `ruby-figma-bridge lint <url> --json` | `status`, `issues` | NEEDS_FIX 时修组织 |
-| 像素对比 | `ruby-figma-bridge diff --design=a --render=b --json` | `status`, `top_regions`, `driver`/`fallback_used` | NEEDS_FIX 时生成 recipe；回退 chunky 且图过大时提示安装 libvips |
+| 像素对比 | `ruby-figma-bridge diff --design=a --render=b --json` | `status`, `top_regions`（逐区域 kind/likely_cause/suggested_recipe/details）, `driver`/`fallback_used` | 按区域文字修复（offset dx/dy、color from→to、missing/extra），无需读图；NEEDS_FIX 时生成 recipe |
 | 批量比对 | `ruby-figma-bridge diff --actual=DIR --expected=DIR --report=r.html` | `--json_report` 汇总 | 有 failed 退出码 2；`--update_baseline=true` 接受新基线 |
 | REST 直读 | `ruby-figma-bridge fetch <url> --what=nodes --output_format=tree` | 设计数据（需 `FIGMA_API_KEY` PAT） | MCP 不可用或想省远端额度时优先 |
 | Recipe 预览 | `ruby-figma-bridge write <url> --recipe=f.json --dry_run=true` | `status`, `ops_preview` | 确认后去掉 dry_run |

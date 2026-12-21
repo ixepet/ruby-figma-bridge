@@ -54,7 +54,10 @@ module RubyFigmaBridge
 
     # 分析 diff 结果，生成 top_regions
     # 输入：pixel_diff 的 compare 结果 + 可选的区域信息
-    # 输出：top_regions 数组，每项含 bbox/crop/kind/likely_cause/suggested_recipe
+    #   v0.14.0 起 chunky_png 驱动会真实产出 diff_result[:regions]
+    #   （DiffRegions + DiffClassify，自带 kind/likely_cause/suggested_recipe/details）；
+    #   vips 驱动 regions 恒 nil，走整体 unknown 兜底。
+    # 输出：top_regions 数组，每项含 bbox/crop/kind/likely_cause/suggested_recipe/details
     def self.analyze(diff_result, threshold: 8, top_n: 5)
       regions = []
 
@@ -65,11 +68,13 @@ module RubyFigmaBridge
           regions << {
             rank: i + 1,
             bbox: region[:bbox],
-            crop: region[:crop] || "diff-crops/r#{i + 1}.png",
+            # crop 仅在驱动 --crops 落盘后存在；不再伪造占位路径（弱视觉模型会误以为文件存在）
+            crop: region[:crop],
             mismatch_pct: region[:mismatch_pct],
             kind: attribution[:kind],
             likely_cause: attribution[:likely_cause],
-            suggested_recipe: attribution[:suggested_recipe]
+            suggested_recipe: attribution[:suggested_recipe],
+            details: region[:details]
           }
         end
       else

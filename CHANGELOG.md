@@ -1,5 +1,35 @@
 # CHANGELOG
 
+## v0.14.0 — Region-aware diff: pixels become text for weak-vision models
+
+Product-driven release: the toolkit exists to compensate for weaker model capabilities (especially
+visual understanding), so the diff engine now perceives **where** things differ and **what kind**
+of difference it is — outputting ready-to-act text instead of a heatmap to eyeball. This also
+activates the previously dead `diff_result[:regions]` branch in `DiffAttribution.analyze`
+(no driver ever produced regions before).
+
+- **Connected-component segmentation** (new `diff_regions.rb`): the chunky_png driver records a
+  0-255 intensity mismatch mask inside its existing per-pixel loop (zero extra passes, both
+  bandmean and perceptual paths); regions are clustered 8-connected, fragmented boxes merged
+  (`merge_gap`), noise filtered (`min_pixels`), ranked by pixels × mean intensity
+- **Region classification** (new `diff_classify.rb`): every region is classified with quantified
+  details — `missing`/`extra` (background-vs-content luminance stats), `offset` (two-phase
+  ±12px shift search with context padding; reports exact `dx/dy`), `color` (structure-correlated
+  but RGB-shifted; reports `#RRGGBB → #RRGGBB` mean colors), `text_edge` (thin-structure
+  distribution → font/weight/line-height/AH heuristics), `unknown` fallback. Offset is checked
+  before missing/extra because a shifted block splits into two edge bands
+- **Plumbing**: `Result` gains `regions` (additive; vips driver stays nil — no pixel mask);
+  `figma-diff --json` emits real `top_regions` with `kind/likely_cause/suggested_recipe/details`;
+  stderr prints a one-line human summary ("#1 offset 右移6px …"); `--regions=false` disables,
+  `--crops=DIR` saves per-region design/render/diff crops and points `region.crop` at them;
+  batch mode keeps `regions: false` (reports don't consume regions; saves pure-Ruby time);
+  the fake `diff-crops/rN.png` placeholder is gone (nil unless crops are written)
+- **Performance**: 1.92M-px pair with 5 regions — compare 1.25s → 1.75s with regions (clustering +
+  classification ≈ 0.2s); shift search uses stride-4 coarse screening + ≤8 precise candidates
+  after a periodic-texture pitfall ruled out coarse grids
+- **Tests**: 343 RSpec examples (+29: diff_regions 10, diff_classify 19 incl. driver/CLI E2E);
+  bandmean/vips baseline specs unchanged
+
 ## v0.13.0 — Node-ecosystem borrowing: REST direct read, perceptual/batch diff, token-lean formats, proxy
 
 Research-driven release: compared against mature Node tools (Framelink/figma-developer-mcp,
@@ -416,6 +446,29 @@ best ideas in Ruby. Full findings: `docs/node-ecosystem-borrowing.md`.
 # 中文版
 
 # CHANGELOG
+
+## v0.14.0 —— 区域化感知 diff：把像素变成弱视觉模型可直接消费的文字
+
+产品驱动发布：本工具包的使命是补国内大模型的短板（尤其视觉理解），所以 diff 引擎现在自己感知
+「哪里不同、什么类型的不同」，输出可执行文字结论而不是让人看图。同时激活
+`DiffAttribution.analyze` 里从未被供数的 `diff_result[:regions]` 死分支（此前没有任何驱动产出 regions）。
+
+- **连通域切分**（新 `diff_regions.rb`）：chunky_png 驱动在既有逐像素循环内顺手记 0-255 强度
+  mismatch 掩码（bandmean/perceptual 两条路径，零额外遍历）；8-邻域聚类 + `merge_gap` 碎片合并 +
+  `min_pixels` 噪声过滤，按 像素数×平均强度 排序取 top N
+- **区域类型判定**（新 `diff_classify.rb`）：每区域量化归因——`missing`/`extra`（背景 vs 内容的
+  亮度统计）、`offset`（两阶段 ±12px 位移搜索，bbox 外扩提供上下文，输出精确 `dx/dy`）、
+  `color`（结构相关但 RGB 偏移大，输出 `#RRGGBB → #RRGGBB` 均色对）、`text_edge`（细结构分布 →
+  字体/字重/行高/抗锯齿）、`unknown` 兜底。位移检验先于增删判定（平移色块会被切成两条边缘带）
+- **管线打通**：`Result` 追加 `regions`（additive；vips 无像素掩码恒为 nil）；`figma-diff --json`
+  输出真实 `top_regions`（kind/likely_cause/suggested_recipe/details）；stderr 打一行摘要
+  （"#1 offset 右移6px …"）；`--regions=false` 关闭；`--crops=DIR` 存每区域三图裁片并回填
+  `region.crop`；批量模式显式关 regions（报告不消费，省纯 Ruby 开销）；移除伪造的
+  `diff-crops/rN.png` 占位（未开 crops 时为 nil，防弱视觉模型误信文件存在）
+- **性能**：1.92M px 图对 5 区域——比对 1.25s → 开 regions 1.75s（聚类+归因净开销 ≈0.2s）；
+  位移搜索 stride 4 粗筛 + ≤8 候选精验（周期纹理实测踩坑后放弃粗步长网格）
+- **测试**：RSpec 343 examples（+29：diff_regions 10、diff_classify 19 含驱动/CLI E2E）；
+  bandmean/vips 基线用例未动
 
 ## v0.13.0 —— 借鉴 Node 生态：REST 直读、感知/批量 diff、省 token 格式、代理
 

@@ -6,7 +6,13 @@
 #   - 不一致判定为严格大于 threshold（bandmean 恰等于阈值不计入）
 # v0.13.0 新增 metric="perceptual"（pixelmatch 语义：YIQ 感知色差 + 抗锯齿忽略 +
 # annotated 标注图），bandmean 路径逐字节语义保持不变。
+# v0.14.0 新增区域化感知：逐像素循环顺手记 mismatch 强度掩码（零额外遍历），
+# 循环后走 DiffRegions.extract（连通域切分）+ DiffClassify.classify（类型判定），
+# Result 追加 regions 字段；--regions=false 关闭；--crops=DIR 把 top 区域三图裁片存盘。
 # chunky_png 延迟 require：vips 路径完全不加载。
+
+require_relative "../diff_regions"
+require_relative "../diff_classify"
 
 module RubyFigmaBridge
   module ImageDiff
@@ -32,7 +38,8 @@ module RubyFigmaBridge
       end
 
       def compare(design:, render:, out: "diff.png", threshold: 8, max_pixels: nil,
-                  metric: "bandmean", include_aa: false, diff_style: "heatmap", diff_mask: false)
+                  metric: "bandmean", include_aa: false, diff_style: "heatmap", diff_mask: false,
+                  regions: true, crops: nil)
         unless self.class.chunky_available?
           raise RubyFigmaBridge::DiffError,
                 "chunky_png gem 未安装（gem install chunky_png），或改用 vips：brew install vips"
@@ -60,7 +67,8 @@ module RubyFigmaBridge
 
         if metric == "perceptual"
           return compare_perceptual(design_img, render_img, dd, rd, out, threshold,
-                                    include_aa, diff_style, diff_mask, needed)
+                                    include_aa, diff_style, diff_mask, needed,
+                                    regions: regions, crops: crops)
         end
 
         dpx = design_img.pixels
@@ -70,6 +78,8 @@ module RubyFigmaBridge
         max = 0.0
         mismatch = 0
         heat = Array.new(count)
+        # mismatch 强度掩码（0=一致，1-255=热力图同量纲强度），regions 开启才分配
+        pxmask = regions ? Array.new(count, 0) : nil
         i = 0
         while i < count
           p1 = dpx[i]
@@ -84,9 +94,12 @@ module RubyFigmaBridge
           diff = (dr + dg + db) / 3.0
           sum += diff
           max = diff if diff > max
-          mismatch += 1 if diff > threshold
           v = (diff * 255.0 / [threshold, 1].max).round
           v = 255 if v > 255
+          if diff > threshold
+            mismatch += 1
+            pxmask[i] = v if pxmask
+          end
           heat[i] = (v << 24) | (v << 16) | (v << 8) | 0xFF
           i += 1
         end
@@ -97,6 +110,7 @@ module RubyFigmaBridge
           hm.pixels.replace(heat)
           hm.save(out)
         end
+        regs = build_regions(pxmask, dpx, rpx, dd[:width], dd[:height], threshold, "bandmean", crops, heat)
 
         Result.new(
           mismatch_pct: mismatch_pct.round(3),
@@ -113,6 +127,7 @@ module RubyFigmaBridge
           metric: "bandmean",
           aa_pixels_ignored: 0,
           diff_style: "heatmap",
+          regions: regs,
           resize: {
             needed: needed,
             method: needed ? "chunky_bilinear" : nil,
@@ -130,7 +145,8 @@ module RubyFigmaBridge
       # threshold 语义为 pixelmatch 的 0-1，内部 maxDelta = 35215 * threshold²。
       # mean/max 仍报告 bandmean（|dr|+|dg|+|db|/3）统计，保持与 vips 基线口径可比。
       def compare_perceptual(design_img, render_img, dd, rd, out, threshold,
-                             include_aa, diff_style, diff_mask, needed)
+                             include_aa, diff_style, diff_mask, needed,
+                             regions: true, crops: nil)
         w = dd[:width]
         h = dd[:height]
         dpx = design_img.pixels
@@ -146,6 +162,8 @@ module RubyFigmaBridge
         # 输出缓冲：heatmap 为灰度热力图；annotated 为 pixelmatch 风格标注图
         heat = out && diff_style == "heatmap" ? Array.new(count) : nil
         ann = out && diff_style == "annotated" ? Array.new(count, diff_mask ? 0x00000000 : 0xFFFFFFFF) : nil
+        # mismatch 强度掩码（0-255，sqrt 压缩到与热力图同量纲），regions 开启才分配
+        pxmask = regions ? Array.new(count, 0) : nil
 
         i = 0
         while i < count
@@ -172,6 +190,10 @@ module RubyFigmaBridge
               ann[i] = AA_COLOR if ann && !diff_mask # AA 像素画黄色（mask 模式不画）
             else
               mismatch += 1
+              if pxmask
+                iv = (Math.sqrt(delta.abs) / SQRT_MAX_DELTA * 255.0).round
+                pxmask[i] = iv > 255 ? 255 : iv
+              end
               if ann
                 # delta 符号编码明暗方向（pixelmatch）：负值=渲染图更暗（dark-on-light）→ 备选色
                 ann[i] = delta < 0 ? DIFF_COLOR_ALT : DIFF_COLOR
@@ -196,6 +218,7 @@ module RubyFigmaBridge
           img.pixels.replace(heat || ann)
           img.save(out)
         end
+        regs = build_regions(pxmask, dpx, rpx, w, h, threshold, "perceptual", crops, heat || ann)
 
         Result.new(
           mismatch_pct: mismatch_pct.round(3),
@@ -212,6 +235,7 @@ module RubyFigmaBridge
           metric: "perceptual",
           aa_pixels_ignored: aa_ignored,
           diff_style: diff_style,
+          regions: regs,
           resize: {
             needed: needed,
             method: needed ? "chunky_bilinear" : nil,
@@ -219,6 +243,53 @@ module RubyFigmaBridge
             design: { width: w, height: h }
           }
         )
+      end
+
+      # v0.14.0 区域化感知：掩码 → 连通域 → 类型判定（→ 可选裁图）。
+      # 聚类与分类只在 mismatch>0 时进行，且采样有上限护栏，总开销远小于逐像素比对。
+      def build_regions(pxmask, dpx, rpx, w, h, threshold, metric, crops, diff_buf)
+        return nil unless pxmask
+        tops = RubyFigmaBridge::DiffRegions.extract(pxmask, w, h)
+        return [] if tops.empty?
+        regs = tops.map do |r|
+          RubyFigmaBridge::DiffClassify.classify(dpx, rpx, w, h, r, threshold: threshold, metric: metric)
+        end
+        write_region_crops(regs, crops, dpx, rpx, w, h, diff_buf) if crops
+        regs
+      end
+
+      # 把每个 top 区域从 design/render/diff 三图裁小图存盘（chunky crop）；
+      # region[:crop] 指向 diff 裁图（供 DiffAttribution top_regions 消费）。
+      def write_region_crops(regions, dir, dpx, rpx, w, h, diff_buf)
+        require "fileutils"
+        FileUtils.mkdir_p(dir)
+        dimg = ChunkyPNG::Image.new(w, h)
+        dimg.pixels.replace(dpx)
+        rimg = ChunkyPNG::Image.new(w, h)
+        rimg.pixels.replace(rpx)
+        diff_img = nil
+        if diff_buf
+          diff_img = ChunkyPNG::Image.new(w, h)
+          diff_img.pixels.replace(diff_buf)
+        end
+        regions.each_with_index do |r, i|
+          bb = r[:bbox]
+          next unless bb
+          x = bb[:x]
+          y = bb[:y]
+          cw = [bb[:w], w - x].min
+          ch = [bb[:h], h - y].min
+          next unless cw.positive? && ch.positive?
+          r[:crop_design] = save_crop(dimg, x, y, cw, ch, File.join(dir, "region#{i + 1}_design.png"))
+          r[:crop_render] = save_crop(rimg, x, y, cw, ch, File.join(dir, "region#{i + 1}_render.png"))
+          r[:crop] = save_crop(diff_img, x, y, cw, ch, File.join(dir, "region#{i + 1}_diff.png")) if diff_img
+        end
+        regions
+      end
+
+      def save_crop(img, x, y, cw, ch, path)
+        img.crop(x, y, cw, ch).save(path)
+        path
       end
 
       DIFF_COLOR = 0xFF0000FF      # pixelmatch diffColor：差异像素红色（0xRRGGBBAA）

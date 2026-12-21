@@ -7,12 +7,17 @@
 #       v0.13.0 新增：--metric=perceptual（pixelmatch 感知色差 + 抗锯齿忽略，仅 chunky_png）、
 #       --diff_style=annotated（pixelmatch 风格红/黄标注图）、批量模式 --actual/--expected 目录
 #       配对比对（reg-cli 风格：added/deleted 检测、图片级阈值、基线更新、JSON/HTML 报告）。
+#       v0.14.0 新增：diff 区域化感知（像素→文字归因，仅 chunky_png）——mismatch 掩码切连通域，
+#       每区域判定 missing/extra/offset(dx,dy)/color(#hex→#hex)/text_edge 并输出 top_regions；
+#       --regions=false 关闭，--crops=DIR 把 top 区域三图裁片存盘。
 #       这是 Codex 官方工作流里 "Playwright 截图 vs Figma 参考图" 的本地平替。
 # @usage 先跑 figma-screenshot 拿设计图；本地渲染页面截图保存为 render.png
 #        ruby bin/ruby-figma figma-diff --design=design.png --render=render.png --out=diff.png --threshold=8
 #        ruby bin/ruby-figma figma-diff --design=a.png --render=b.png --driver=chunky_png --max-pixels=8000000
 #        ruby bin/ruby-figma figma-diff --design=a.png --render=b.png --driver=chunky_png \
 #          --metric=perceptual --threshold=0.1 --diff_style=annotated --include_aa=false
+#        ruby bin/ruby-figma figma-diff --design=a.png --render=b.png --driver=chunky_png \
+#          --crops=diff-crops   # 区域化感知：JSON 带 regions/top_regions，stderr 打人类可读摘要
 #        # 批量：按文件名配对，退出码 0=全过 / 2=存在 failed（CI 门禁）
 #        ruby bin/ruby-figma figma-diff --actual=screenshots --expected=baselines --diff_dir=diff_out \
 #          --threshold_rate=0.1 --json_report=reg.json --report=report.html
@@ -31,6 +36,8 @@ ARGS = {
   "include_aa" => false,      # perceptual: 是否计入抗锯齿像素（默认忽略）
   "diff_style" => "heatmap",  # heatmap | annotated（annotated 仅 perceptual）
   "diff_mask" => false,       # annotated: 背景透明只画差异（pixelmatch diffMask）
+  "regions" => true,          # v0.14.0 区域化感知开关（仅 chunky_png 产出；false 关闭）
+  "crops" => nil,             # 非空目录：把每个 top 区域从 design/render/diff 三图裁片存盘
   # ---- 批量模式（提供 actual+expected 目录即启用，reg-cli 风格）----
   "actual" => nil,            # 实际截图目录
   "expected" => nil,          # 基线目录
@@ -51,12 +58,47 @@ def main
     out: ARGS["out"], threshold: ARGS["threshold"],
     driver: ARGS["driver"].to_s, max_pixels: ARGS["max_pixels"]&.to_i,
     metric: ARGS["metric"].to_s, include_aa: !!ARGS["include_aa"],
-    diff_style: ARGS["diff_style"].to_s, diff_mask: !!ARGS["diff_mask"]
+    diff_style: ARGS["diff_style"].to_s, diff_mask: !!ARGS["diff_mask"],
+    regions: ARGS["regions"] != false, crops: ARGS["crops"]
   )
-  puts JSON.pretty_generate(res)
+  # v0.14.0：区域化感知结果（chunky_png + regions 开启时为真实区域；vips/关闭时走整体兜底）
+  top_regions = RubyFigmaBridge::DiffAttribution.analyze(res)
+  puts JSON.pretty_generate(res.merge(top_regions: top_regions))
   warn "热力图: #{res[:diff_image]}；不一致像素占比 #{res[:mismatch_pct]}%（阈值 #{res[:threshold]}，均值 #{res[:mean]}，最大 #{res[:max]}，驱动 #{res[:driver]}，度量 #{res[:metric]}）"
   warn "忽略抗锯齿像素 #{res[:aa_pixels_ignored]} 个" if res[:aa_pixels_ignored].to_i.positive?
   warn "渲染图尺寸 #{res[:render_size]} 与设计图 #{res[:design_size]} 不一致，已自动缩放对齐（#{res[:resize][:method]}）" if res[:resized]
+  top_regions.first(3).each do |r|
+    warn "top 区域：##{r[:rank]} #{r[:kind]}#{region_phrase(r)}（bbox #{bbox_text(r[:bbox])}, #{r[:mismatch_pct]}%）"
+  end
+end
+
+# 区域判定的一句话细节（stderr 人类可读摘要用）
+def region_phrase(r)
+  d = r[:details] || {}
+  case r[:kind]
+  when "offset"
+    parts = []
+    parts << "右移#{d[:dx]}px" if d[:dx].to_i.positive?
+    parts << "左移#{-d[:dx]}px" if d[:dx].to_i.negative?
+    parts << "下移#{d[:dy]}px" if d[:dy].to_i.positive?
+    parts << "上移#{-d[:dy]}px" if d[:dy].to_i.negative?
+    " #{parts.join('、')}"
+  when "color"
+    " #{d[:from]}→#{d[:to]}"
+  when "missing"
+    " 元素缺失"
+  when "extra"
+    " 多余元素"
+  when "text_edge"
+    " 细边缘（字体/AA）"
+  else
+    ""
+  end
+end
+
+def bbox_text(bb)
+  return "全图" unless bb.is_a?(Hash)
+  "#{bb[:x]},#{bb[:y]} #{bb[:w]}×#{bb[:h]}"
 end
 
 # 批量模式：目录配对比对 + 报告，退出码 0=全过 / 2=存在 failed
