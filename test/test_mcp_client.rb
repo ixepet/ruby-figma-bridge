@@ -175,4 +175,30 @@ class TestMcpClient < Minitest::Test
     end
     assert_equal "2025-06-18", RubyFigmaBridge::McpClient::PROTOCOL_VERSION
   end
+
+  # --- auth_header 可配置（v0.12.7）---
+
+  def test_auth_header_x_figma_token_for_pat
+    c = RubyFigmaBridge::McpClient.new(url: "http://127.0.0.1:#{@server.port}/mcp",
+                                       bearer_token: "figd_TEST", auth_header: "x-figma-token")
+    c.connect!
+    init_req = @server.requests.find { |r| r[:method] == "initialize" }
+    assert_equal "figd_TEST", init_req[:headers]["x-figma-token"]
+    refute init_req[:headers].key?("authorization")
+  end
+
+  def test_auth_header_none_sends_nothing
+    c = RubyFigmaBridge::McpClient.new(url: "http://127.0.0.1:#{@server.port}/mcp",
+                                       bearer_token: "TEST_TOKEN", auth_header: "none")
+    c.connect!
+    init_req = @server.requests.find { |r| r[:method] == "initialize" }
+    refute init_req[:headers].key?("authorization")
+    refute init_req[:headers].key?("x-figma-token")
+  end
+
+  def test_auth_header_unknown_style_raises
+    assert_raises(RubyFigmaBridge::McpError) do
+      RubyFigmaBridge::McpClient.new(url: "http://127.0.0.1:#{@server.port}/mcp", auth_header: "magick")
+    end
+  end
 end

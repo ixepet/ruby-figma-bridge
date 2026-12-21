@@ -28,10 +28,14 @@ tools = [
 
 [mcp_servers.figma]
 url = "http://127.0.0.1:3845/mcp"          # 本地桌面 Dev Mode MCP server（免 token）
-remote_url = "https://mcp.figma.com/mcp"   # 远程 server（需 OAuth token）
+remote_url = "https://mcp.figma.com/mcp"   # 远程 server（需 token）
 use_remote = false                           # true 时用 remote_url
 bearer_token_env_var = "FIGMA_OAUTH_TOKEN"  # 对应 codex 的 bearer_token_env_var
 env_override = "FIGMA_MCP_URL"                # 环境变量可整体覆盖 url
+# 鉴权头样式：bearer（默认，OAuth token）| x-figma-token（个人访问令牌 figd_*）| none
+# 用 figd_ 开头的 Figma Personal Access Token 连远程 MCP 时必须改成：
+# auth_header = "x-figma-token"
+auth_header = "bearer"
 
 [mcp_servers.figma.client_info]
 name = "ruby-figma-bridge"

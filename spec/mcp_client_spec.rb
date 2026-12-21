@@ -174,6 +174,38 @@ RSpec.describe RubyFigmaBridge::McpClient do
     end
   end
 
+  describe "auth header styles (v0.12.7)" do
+    def client_with(style, token = "TEST_TOKEN")
+      described_class.new(url: "http://127.0.0.1:#{@server.port}/mcp",
+                          bearer_token: token, auth_header: style)
+    end
+
+    it "defaults to bearer for backward compatibility" do
+      c = described_class.new(url: "http://127.0.0.1:#{@server.port}/mcp", bearer_token: "T")
+      c.connect!
+      init_req = @server.requests.find { |r| r[:method] == "initialize" }
+      expect(init_req[:headers]["authorization"]).to eq("Bearer T")
+    end
+
+    it "sends X-Figma-Token for figd_* personal access tokens" do
+      client_with("x-figma-token", "figd_TEST").connect!
+      init_req = @server.requests.find { |r| r[:method] == "initialize" }
+      expect(init_req[:headers]["x-figma-token"]).to eq("figd_TEST")
+      expect(init_req[:headers]).not_to have_key("authorization")
+    end
+
+    it "sends no auth header with none" do
+      client_with("none").connect!
+      init_req = @server.requests.find { |r| r[:method] == "initialize" }
+      expect(init_req[:headers]).not_to have_key("authorization")
+      expect(init_req[:headers]).not_to have_key("x-figma-token")
+    end
+
+    it "raises McpError for unknown style" do
+      expect { client_with("magick") }.to raise_error(RubyFigmaBridge::McpError, /auth_header/)
+    end
+  end
+
   describe "protocol version" do
     it "defaults to 2025-06-18" do
       expect(described_class::PROTOCOL_VERSION).to eq("2025-06-18")

@@ -53,8 +53,10 @@ module RubyFigmaBridge
     url ||= cfg_get(srv, "use_remote", "useRemote") ? cfg_get(srv, "remote_url", "remoteUrl") : cfg_get(srv, "url")
     token_key = cfg_get(srv, "bearer_token_env_var", "bearerTokenEnvVar").to_s
     token = token_key.empty? ? nil : ENV[token_key]
+    auth_header = cfg_get(srv, "auth_header", "authHeader").to_s
+    auth_header = "bearer" if auth_header.empty?
     info = cfg_get(srv, "client_info", "clientInfo") || {}
-    client = McpClient.new(url: url, bearer_token: token,
+    client = McpClient.new(url: url, bearer_token: token, auth_header: auth_header,
                            name: info["name"] || "figma-bridge", version: info["version"] || "0.3.0")
     begin
       client.connect!
@@ -62,7 +64,8 @@ module RubyFigmaBridge
       hint = if url.to_s.include?("127.0.0.1") || url.to_s.include?("localhost")
                "本地桌面模式连不上 #{url}：请在 Figma 桌面端打开文件 → Dev Mode(Shift+D) → 右侧栏启用 desktop MCP server；\n或改用远程模式：config/mcp.toml 里 use_remote=true 并 export #{token_key}=你的token，也可直接 export #{env_key}=https://mcp.figma.com/mcp"
              else
-               "连不上 #{url}：远程模式请确认 export #{token_key}=你的 OAuth token（codex mcp login figma 同款流程）"
+               "连不上 #{url}：远程模式确认 export #{token_key}=你的 token（OAuth token 走 Bearer；" \
+               "个人访问令牌 figd_* 需在配置里加 auth_header = \"x-figma-token\"）"
              end
       raise McpError, "无法连接 Figma MCP server (#{e.message})\n#{hint}"
     end

@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## v0.12.7 — Configurable MCP auth header (X-Figma-Token for personal access tokens)
+
+- **Bug**: `McpClient#post` hardcoded `Authorization: Bearer`, leaving no way to use a Figma
+  personal access token (`figd_*`), which the remote MCP server expects via the `X-Figma-Token` header
+- **New config key**: `[mcp_servers.figma] auth_header = "bearer" | "x-figma-token" | "none"`
+  (default `bearer`, fully backward compatible); unknown values raise a clear McpError
+- **Docs**: README server modes (both languages), troubleshooting gains a 401-with-`figd_*` entry;
+  `config/mcp.example.toml` documents the new key; connection-failure hint mentions the PAT path
+- **Tests**: 3 new minitest + 4 new RSpec cases covering all auth styles, default compatibility and invalid values
+
 ## v0.12.6 — Fix the user-level config path (leftover from the v0.12.0 rename)
 
 - **Bug**: `Config.find` still read `~/.config/figma-bridge/mcp.toml` while every comment, error message,
@@ -335,6 +345,16 @@
 # 中文版
 
 # CHANGELOG
+
+## v0.12.7 — MCP 鉴权头可配置（个人访问令牌走 X-Figma-Token）
+
+- **Bug**：`McpClient#post` 硬编码 `Authorization: Bearer`，无法使用 Figma 个人访问令牌
+  （`figd_*`）——远程 MCP 要求该令牌走 `X-Figma-Token` 头
+- **新配置项**：`[mcp_servers.figma] auth_header = "bearer" | "x-figma-token" | "none"`
+  （默认 `bearer`，完全向后兼容）；非法值抛明确 McpError
+- **文档**：README server 模式（双语）、troubleshooting 新增「figd_ 令牌 401」条目、
+  `config/mcp.example.toml` 补新键说明、连接失败提示覆盖 PAT 场景
+- **测试**：minitest 3 个 + RSpec 4 个新用例，覆盖全部鉴权样式、默认兼容与非法值
 
 ## v0.12.6 — 修复用户级配置路径（v0.12.0 更名遗留）
 

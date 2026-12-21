@@ -197,6 +197,8 @@ falls back to chunky_png when vips is missing — vips is no longer a hard requi
 **1. Choose a server mode** (set `use_remote` in `config/mcp.toml`):
 - Local desktop (recommended, no token needed): open the file in the Figma desktop app → Dev Mode (`Shift+D`) → enable the **desktop MCP server** in the right sidebar (`http://127.0.0.1:3845/mcp`), with `use_remote = false`;
 - Remote: `use_remote = true`, and `export FIGMA_OAUTH_TOKEN=...` (equivalent to Codex's `bearer_token_env_var`);
+  for a Figma **personal access token** (`figd_*`), set `bearer_token_env_var` to your env var and add
+  `auth_header = "x-figma-token"` — the remote MCP expects the `X-Figma-Token` header for PATs;
 - Or override directly with `export FIGMA_MCP_URL=https://mcp.figma.com/mcp`.
 
 **2. Run commands** (v0.8+ recommends the new CLI `bin/ruby-figma-bridge` with short subcommands; the old `bin/ruby-figma` still works but prints a deprecation warning):
@@ -497,6 +499,8 @@ figma-bridge/
 **1. 选择 server 模式**（改 `config/mcp.toml` 的 `use_remote`）：
 - 本地桌面（推荐，免 token）：Figma 桌面端打开文件 → Dev Mode（`Shift+D`）→ 右侧栏启用 **desktop MCP server**（`http://127.0.0.1:3845/mcp`），`use_remote = false`；
 - 远程：`use_remote = true`，并 `export FIGMA_OAUTH_TOKEN=...`（等价 Codex 的 `bearer_token_env_var`）；
+  用 Figma **个人访问令牌**（`figd_*`）时，把 `bearer_token_env_var` 指向你的环境变量并加
+  `auth_header = "x-figma-token"`——远程 MCP 对 PAT 要求 `X-Figma-Token` 头；
 - 也可直接 `export FIGMA_MCP_URL=https://mcp.figma.com/mcp` 覆盖。
 
 **2. 运行命令**（v0.8+ 推荐新 CLI `bin/ruby-figma-bridge`，短子命令；旧 `bin/ruby-figma` 仍可用但会打印废弃警告）：
