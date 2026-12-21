@@ -16,12 +16,12 @@ task :all_tests => [:test, :spec]
 
 desc "构建 gem 包"
 task :build do
-  sh "gem build figma-bridge.gemspec"
+  sh "gem build ruby-figma-bridge.gemspec"
 end
 
 desc "构建并安装到本地"
 task :install => :build do
-  sh "gem install --local ./figma-bridge-*.gem"
+  sh "gem install --local ./ruby-figma-bridge-*.gem"
 end
 
 task :default => :all_tests

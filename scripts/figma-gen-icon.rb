@@ -4,9 +4,9 @@
 # @desc 文生【矢量】图标/插画（generate_vector_illustration），生成可编辑矢量节点，可放进指定父节点。
 #       付费能力：消耗 Figma AI credits。生成后自动跑一次 get_design_context，把产出里的 SVG asset 抽出来，
 #       提示下一步用 figma-assets 落地到本地（官方规则：代码里禁止写 Figma 临时资产 URL）。
-# @usage ruby bin/figma figma-gen-icon "https://www.figma.com/design/<fileKey>/<name>" \
+# @usage ruby bin/ruby-figma figma-gen-icon "https://www.figma.com/design/<fileKey>/<name>" \
 #          --prompt="rocket, flat icon, blue" --kind=icon --width=96 --height=96 --parent_node_id="1:2"
-require_relative "../lib/figma_bridge"
+require_relative "../lib/ruby_figma_bridge"
 require "json"
 
 ARGS = {
@@ -27,9 +27,9 @@ def extract_asset_urls(text)
 end
 
 def main
-  p = FigmaBridge.parse_figma_url(ARGS["url"])
-  client = FigmaBridge.connect
-  figma = FigmaBridge::Figma.new(client, p.file_key, description: "AI 矢量图标: #{ARGS['prompt'][0, 40]}")
+  p = RubyFigmaBridge.parse_figma_url(ARGS["url"])
+  client = RubyFigmaBridge.connect
+  figma = RubyFigmaBridge::Figma.new(client, p.file_key, description: "AI 矢量图标: #{ARGS['prompt'][0, 40]}")
   warn "⚠️  该调用会消耗 Figma AI credits（付费能力）"
   gen = figma.generate_vector_illustration(
     prompt: ARGS["prompt"],
@@ -48,7 +48,7 @@ def main
                               next_step: "用 figma-assets 把资产下载到本地项目目录（禁止把临时 URL 写进代码）" })
 end
 
-if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]
-  ARGS.merge!(FigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
+if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
+  ARGS.merge!(RubyFigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
   main
 end

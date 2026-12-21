@@ -24,7 +24,7 @@ jobs:
 
       - name: Build gem
         run: |
-          gem build figma-bridge.gemspec
+          gem build ruby-figma-bridge.gemspec
 
       - name: Publish to RubyGems
         uses: rubygems/release-gem@v1

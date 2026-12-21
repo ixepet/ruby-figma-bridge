@@ -4,7 +4,7 @@
 # @desc 拉取文件/节点评论（get_comments），可按节点、未读、解决状态过滤；
 #       设置 ARGS["resolve_thread_id"] 可把某个评论线程标记为已解决。
 # @usage ruby scripts/figma-comments.rb
-require_relative "../lib/figma_bridge"
+require_relative "../lib/ruby_figma_bridge"
 require "json"
 
 ARGS = {
@@ -16,10 +16,10 @@ ARGS = {
 }
 
 def main
-  p = FigmaBridge.parse_figma_url(ARGS["url"])
+  p = RubyFigmaBridge.parse_figma_url(ARGS["url"])
   node_id = ARGS["node_id"].to_s.empty? ? p.node_id : ARGS["node_id"].tr("-", ":")
-  client = FigmaBridge.connect
-  figma = FigmaBridge::Figma.new(client, p.file_key, description: "读取评论用于设计走查/验收")
+  client = RubyFigmaBridge.connect
+  figma = RubyFigmaBridge::Figma.new(client, p.file_key, description: "读取评论用于设计走查/验收")
   comments = figma.get_comments(node_id: node_id, unread_only: ARGS["unread_only"],
                                 resolved: ARGS["resolved"], limit: 50)
   resolved_result = nil
@@ -30,7 +30,7 @@ def main
                              comments: comments, resolved_result: resolved_result })
 end
 
-if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]
-  ARGS.merge!(FigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
+if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
+  ARGS.merge!(RubyFigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
   main
 end

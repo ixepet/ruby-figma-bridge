@@ -1,7 +1,7 @@
 # spec/session_diff_spec.rb — 会话快照差异引擎（从 test/test_session_diff.rb 迁移）
 require "spec_helper"
 
-RSpec.describe FigmaBridge::SessionDiff do
+RSpec.describe RubyFigmaBridge::SessionDiff do
   let(:old_xml) do
     <<~XML
       <canvas id="0:1" name="页面" x="0" y="0" width="0" height="0">

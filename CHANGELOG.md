@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## v0.12.0 — 项目更名：figma-bridge → ruby-figma-bridge
+
+> 全面改名（用户确认）：gem 名、CLI 命令、模块名、目录名、环境变量、配置目录全部更换。
+
+### 变更清单
+- **Gem 名**：`figma-bridge` → `ruby-figma-bridge`
+- **CLI 命令**：`figma-bridge` → `ruby-figma-bridge`（`bin/figma-bridge` → `bin/ruby-figma-bridge`）
+- **兼容 shim**：`bin/figma` → `bin/ruby-figma`
+- **模块名**：`FigmaBridge` → `RubyFigmaBridge`
+- **目录名**：`lib/figma_bridge/` → `lib/ruby_figma_bridge/`，`lib/figma_bridge.rb` → `lib/ruby_figma_bridge.rb`
+- **Gemspec**：`figma-bridge.gemspec` → `ruby-figma-bridge.gemspec`
+- **Skills 目录**：`skills/figma-bridge/` → `skills/ruby-figma-bridge/`
+- **环境变量**：`FIGMA_BRIDGE_CLI` → `RUBY_FIGMA_BRIDGE_CLI`，`FIGMA_BRIDGE_CONFIG` → `RUBY_FIGMA_BRIDGE_CONFIG`
+- **配置目录**：`.figma-bridge/` → `.ruby-figma-bridge/`，`~/.config/figma-bridge/` → `~/.config/ruby-figma-bridge/`
+- **client_info.name**：配置文件中从 `figma-bridge` 改为 `ruby-figma-bridge`
+
+### 保持不变（避免误伤）
+- 脚本文件名（`figma-doctor.rb`、`figma-brief.rb` 等）不变
+- `FIGMA_OAUTH_TOKEN`、`FIGMA_MCP_URL` 等 Figma 相关环境变量不变
+- `figma.com`、`mcp.figma.com` 等 URL 不变
+- `use_figma`、`get_figjam` 等 Figma MCP 工具名不变
+
+### 注意事项
+- 项目根目录名（`/Volumes/.../figma-bridge/`）需手动重命名（会话工作目录无法自改）
+- 已有配置文件中的 `client_info.name` 可手动更新，不影响功能
+- 旧的 `FIGMA_BRIDGE_CONFIG` 环境变量需改为 `RUBY_FIGMA_BRIDGE_CONFIG`
+
 ## v0.11.0 — Figma 官方最佳实践对齐（图层/自动布局/Frame 管理调研优化）
 
 > 调研来源：Figma 官方 Plugin API 文档、figma/mcp-server-guide（figma-use SKILL.md + gotchas.md + plugin-api-patterns.md）、OpenAI plugins figma skill、「Structure your Figma file for better code」官方开发者文档。
@@ -93,18 +120,18 @@
 ## v0.9.0 — Phase 4/5/6：Gemspec + Skill 化 + CI（Gem 化完成）
 
 ### Phase 4：Gemspec + 本地构建验证
-- **新增 `figma-bridge.gemspec`**：包含 `bin/`、`lib/`、`scripts/`、`config/mcp.example.toml`、`skills/`、README/CHANGELOG/LICENSE
+- **新增 `ruby-figma-bridge.gemspec`**：包含 `bin/`、`lib/`、`scripts/`、`config/mcp.example.toml`、`skills/`、README/CHANGELOG/LICENSE
 - **新增 `Rakefile`**：test/spec/build/install 任务
 - **新增 `LICENSE`**（MIT）
 - **新增 `Gemfile`**
-- **验证**：`gem build` 成功，`gem install --local` 后 `figma-bridge --version` / `list` 正常
+- **验证**：`gem build` 成功，`gem install --local` 后 `ruby-figma-bridge --version` / `list` 正常
 - **`required_ruby_version >= 2.6`**（代码在 2.6.10 和 4.0.9 均验证兼容）
 
 ### Phase 5：Skill 文件 + skill export
-- **新增 `skills/figma-bridge/SKILL.md`**：When to use / When NOT / Prerequisites / Workflow / Command index / Iron rules（九条）/ References / 版本对齐
-- **新增 `skills/figma-bridge/references/`** 四份文档：sop.md、fidelity-checklist.md、layer-organization.md、troubleshooting.md
+- **新增 `skills/ruby-figma-bridge/SKILL.md`**：When to use / When NOT / Prerequisites / Workflow / Command index / Iron rules（九条）/ References / 版本对齐
+- **新增 `skills/ruby-figma-bridge/references/`** 四份文档：sop.md、fidelity-checklist.md、layer-organization.md、troubleshooting.md
 - **新增 `lib/figma_bridge/skill_export.rb`**：导出逻辑（已存在无 --force 拒绝、不写 token、输出文件清单）
-- **CLI 新增 `skill export` 子命令**：`figma-bridge skill export --to=PATH [--force]`（CLI 层拦截，不经过脚本分发）
+- **CLI 新增 `skill export` 子命令**：`ruby-figma-bridge skill export --to=PATH [--force]`（CLI 层拦截，不经过脚本分发）
 - **新增 `spec/skill_export_spec.rb`**（6 examples）
 
 ### Phase 6：CI + 发布 + 文档
@@ -133,7 +160,7 @@
 
 ## v0.8.1 — Phase 2：配置多级查找 + doctor --json
 - **新增 `lib/figma_bridge/config.rb`**：多级配置查找（§4.3 契约）
-  - 查找顺序：`--config=PATH` → `ENV["FIGMA_BRIDGE_CONFIG"]` → `./.figma-bridge/mcp.toml`（项目级，从 cwd 向上查找）→ `~/.config/figma-bridge/mcp.toml`（用户级）→ `<project>/config/mcp.toml`（旧版兼容）→ gem 自带 `config/mcp.example.toml`（仅提示）
+  - 查找顺序：`--config=PATH` → `ENV["RUBY_FIGMA_BRIDGE_CONFIG"]` → `./.ruby-figma-bridge/mcp.toml`（项目级，从 cwd 向上查找）→ `~/.config/figma-bridge/mcp.toml`（用户级）→ `<project>/config/mcp.toml`（旧版兼容）→ gem 自带 `config/mcp.example.toml`（仅提示）
   - `Config.find` 返回 `[path, source_symbol]`，`Config.load_with_source` 返回 `[cfg, path, source]`
   - 未找到时给出含完整查找顺序的友好错误信息
 - **新增 `config/mcp.example.toml`**：gem 自带示例配置（不含真实 token）
@@ -149,14 +176,14 @@
 
 ## v0.8.0 — Phase 1：目录重构 + CLI 子命令分发（Gem 化第一步）
 - **目录重构**：`lib/*.rb` → `lib/figma_bridge/*.rb`（11 个文件移动），`lib/figma_bridge.rb` 为统一入口
-- **新增 `lib/figma_bridge/version.rb`**：`FigmaBridge::VERSION = "0.8.0"`
+- **新增 `lib/figma_bridge/version.rb`**：`RubyRubyFigmaBridge::VERSION = "0.8.0"`
 - **新增 `lib/figma_bridge/cli.rb`**：子命令分发，短名映射（doctor/brief/lint/diff/write/version/snapshot/sync/skill → figma-* 脚本），兼容完整脚本名
-- **新增 `bin/figma-bridge`**：可执行入口，`lib` 加入 load path，支持直接执行 `./bin/figma-bridge <subcommand>`
-- **`bin/figma` 改为兼容 shim**：打印废弃警告后转发到新 CLI，旧命令名（figma-doctor）自动转换为短名（doctor）
+- **新增 `bin/ruby-figma-bridge`**：可执行入口，`lib` 加入 load path，支持直接执行 `./bin/ruby-figma-bridge <subcommand>`
+- **`bin/ruby-figma` 改为兼容 shim**：打印废弃警告后转发到新 CLI，旧命令名（figma-doctor）自动转换为短名（doctor）
 - **修复路径问题**：`figma.rb` 的 `CONFIG_TOML/CONFIG_JSON` 从 `../config/` 改为 `../../config/`（`__dir__` 深度变化）
 - **CLI 新增 `list` 命令**：列出核心子命令映射 + 全部可用命令
 - **测试更新**：4 个测试文件的 require 路径更新；`test_scripts.rb` 的 lib syntax 检查扩大到 `lib/figma_bridge/*.rb`；全量 **81 runs 全绿**
-- **README**：更新目录结构、用法示例，新增「从 bin/figma 迁移到 bin/figma-bridge」对照表
+- **README**：更新目录结构、用法示例，新增「从 bin/figma 迁移到 bin/ruby-figma-bridge」对照表
 - **执行文稿**：`docs/execution-plan.md`（Gem 化 + Skill 化完整执行计划，Phase 0-12 + 三篇评审）
 
 ## v0.7.0 — 代码审查整改（mcp_client/figma/brief/layer_lint/pixel_diff/session_diff/js_kit/doctor/write）
@@ -242,4 +269,4 @@
 - 实战演示文件：https://www.figma.com/design/eiTf4wWE40s1ob75mWv3WW（可删）
 
 ## v0.1.0 — 初始版本
-- `bin/figma` 统一 CLI、`lib/`（MCP client / URL 解析 / session / args）、10 个基础命令、mock MCP server 端到端测试
+- `bin/ruby-figma` 统一 CLI、`lib/`（MCP client / URL 解析 / session / args）、10 个基础命令、mock MCP server 端到端测试

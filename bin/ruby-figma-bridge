@@ -1,0 +1,16 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+# bin/ruby-figma-bridge — 可执行入口（gem install 后全局可用）
+# 用法:
+#   figma-bridge <subcommand> [url] [--key=value ...]
+#   figma-bridge doctor --ping=true
+#   figma-bridge brief "https://www.figma.com/design/KEY/F?node-id=1-2" --out_dir=brief-out
+
+# 将 lib 加入 load path（源码运行时需要；gem 安装后由 RubyGems 自动处理）
+lib = File.expand_path("../lib", __dir__)
+$LOAD_PATH.unshift(lib) unless $LOAD_PATH.include?(lib)
+
+require "ruby_figma_bridge"
+require "ruby_figma_bridge/cli"
+
+RubyFigmaBridge::CLI.run(ARGV)

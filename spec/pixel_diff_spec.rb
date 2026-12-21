@@ -4,9 +4,9 @@ require "spec_helper"
 require "tmpdir"
 require "fileutils"
 
-RSpec.describe FigmaBridge::PixelDiff do
+RSpec.describe RubyFigmaBridge::PixelDiff do
   before(:all) do
-    skip "系统没有 vips CLI（libvips）" unless FigmaBridge::PixelDiff.vips_available?
+    skip "系统没有 vips CLI（libvips）" unless RubyFigmaBridge::PixelDiff.vips_available?
     @dir = Dir.mktmpdir
     sys("vips", "black", File.join(@dir, "a.png"), "100", "100")
     FileUtils.cp(File.join(@dir, "a.png"), File.join(@dir, "b.png"))
@@ -56,7 +56,7 @@ RSpec.describe FigmaBridge::PixelDiff do
     it "raises DiffError for missing file" do
       expect {
         described_class.compare(design: File.join(@dir, "nope.png"), render: File.join(@dir, "b.png"))
-      }.to raise_error(FigmaBridge::DiffError)
+      }.to raise_error(RubyFigmaBridge::DiffError)
     end
 
     it "includes threshold and sample count in result" do

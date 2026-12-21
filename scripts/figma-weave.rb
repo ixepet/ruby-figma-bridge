@@ -9,14 +9,14 @@
 #   ★ 付费门禁：run / run-model 不带 --ack_cost 时只返回报价（cost_confirmation_required），不花钱；
 #     确认价格后带上 --ack_cost=<报价> 才真正执行（动态计价传 -1）。
 #   ★ 首次使用前需绑定：浏览器登录 Figma 后打开 https://app.weavy.ai/connect/figma?fuid=1620612753473565639
-# @usage ruby bin/figma figma-weave --cmd=list
-#        ruby bin/figma figma-weave --cmd=find --query="nano banana 2"
-#        ruby bin/figma figma-weave --cmd=inputs --recipe_id=<id>
-#        ruby bin/figma figma-weave --cmd=run --recipe_id=<id> --inputs='[{"nodeId":"...","value":"..."}]'
-#        ruby bin/figma figma-weave --cmd=run --recipe_id=<id> --ack_cost=12   # 确认报价后执行
-#        ruby bin/figma figma-weave --cmd=output --recipe_id=<id> --run_ids='["..."]'
-#        ruby bin/figma figma-weave --cmd=report --action=request
-require_relative "../lib/figma_bridge"
+# @usage ruby bin/ruby-figma figma-weave --cmd=list
+#        ruby bin/ruby-figma figma-weave --cmd=find --query="nano banana 2"
+#        ruby bin/ruby-figma figma-weave --cmd=inputs --recipe_id=<id>
+#        ruby bin/ruby-figma figma-weave --cmd=run --recipe_id=<id> --inputs='[{"nodeId":"...","value":"..."}]'
+#        ruby bin/ruby-figma figma-weave --cmd=run --recipe_id=<id> --ack_cost=12   # 确认报价后执行
+#        ruby bin/ruby-figma figma-weave --cmd=output --recipe_id=<id> --run_ids='["..."]'
+#        ruby bin/ruby-figma figma-weave --cmd=report --action=request
+require_relative "../lib/ruby_figma_bridge"
 require "json"
 
 ARGS = {
@@ -44,14 +44,14 @@ rescue JSON::ParserError
 end
 
 def guarded(figma, res)
-  FigmaBridge.weave_guard(res)
-rescue FigmaBridge::McpError
+  RubyFigmaBridge.weave_guard(res)
+rescue RubyFigmaBridge::McpError
   raise
 end
 
 def main
-  client = FigmaBridge.connect
-  figma = FigmaBridge::Figma.new(client, "") # weave 工具是账号级，不需要 fileKey
+  client = RubyFigmaBridge.connect
+  figma = RubyFigmaBridge::Figma.new(client, "") # weave 工具是账号级，不需要 fileKey
   cmd = ARGS["cmd"]
   res =
     case cmd
@@ -93,7 +93,7 @@ def main
   puts JSON.pretty_generate(res)
 end
 
-if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]
-  ARGS.merge!(FigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
+if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
+  ARGS.merge!(RubyFigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
   main
 end

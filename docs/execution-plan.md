@@ -1,4 +1,4 @@
-# figma-bridge：Gem 化 + Skill 化执行文稿
+# ruby-figma-bridge：Gem 化 + Skill 化执行文稿
 
 > **一句话目标**：先让 CLI 成为稳定契约，再让 Skill 成为 Agent 的索引和护栏。Gem 厚、Skill 薄、版本对齐。
 > **执行原则**：按阶段推进，每阶段有明确产出物和完成标准（DoD），前一阶段未达标不进入下一阶段。
@@ -9,10 +9,10 @@
 
 ### 目标
 
-1. 把当前 `bin/figma + lib/` 变成可安装的 Ruby gem，CLI 名 `figma-bridge`
+1. 把当前 `bin/figma + lib/` 变成可安装的 Ruby gem，CLI 名 `ruby-figma-bridge`
 2. 冻结命令、参数、输出、退出码，供 Agent 稳定调用
 3. 提供 `SKILL.md + references`，作为 Agent 的触发索引、工作流路由和安全护栏
-4. 提供 `figma-bridge skill export` 一键安装 Skill 到本地 Agent 目录
+4. 提供 `ruby-figma-bridge skill export` 一键安装 Skill 到本地 Agent 目录
 5. CI + 测试 + trusted publishing（Sigstore provenance）
 
 ### 非目标
@@ -29,7 +29,7 @@
 | 阶段 | 内容 | 产出物 | 完成标准 (DoD) |
 | --- | --- | --- | --- |
 | Phase 0 | 修复现状问题清单 | 12 项修复提交 | §三 表中每项有对应用例或手工验证记录 |
-| Phase 1 | 目录重构 + CLI 子命令分发 | `lib/figma_bridge/*`、`bin/figma-bridge` | `figma-bridge <子命令>` 全部可跑，旧 `ruby bin/figma` 用法有迁移说明 |
+| Phase 1 | 目录重构 + CLI 子命令分发 | `lib/figma_bridge/*`、`bin/ruby-figma-bridge` | `ruby-figma-bridge <子命令>` 全部可跑，旧 `ruby bin/ruby-figma` 用法有迁移说明 |
 | Phase 2 | 配置多级查找 + doctor | `config.rb`、`doctor --json` | `doctor --json` 输出稳定，缺依赖给 hint 不失败 |
 | Phase 3 | 补测试 | `spec/*_spec.rb` | RSpec 全绿；pixel_diff 无 vips 时 skip |
 | Phase 4 | Gemspec + 本地构建验证 | `.gem` 包 | `gem install --local` 后全链路可用 |
@@ -53,7 +53,7 @@
 | 9 | `js_kit.rb` | shadow 的 try/catch 静默；hex 只支持 6 位 | catch 里 warn/记录；hex 支持 3 位或注释限制 |
 | 10 | 全局 | 无测试 | 补 args/figma_url/layer_lint/session_diff/mcp_client 单测；pixel_diff 有 vips 才跑 |
 | 11 | 配置 | 相对 gem 目录读 `config/mcp.toml` | 改多级查找（见 Phase 2） |
-| 12 | CLI | `ruby bin/figma figma-doctor` 双重命名 | 统一为 `figma-bridge doctor` 子命令 |
+| 12 | CLI | `ruby bin/figma figma-doctor` 双重命名 | 统一为 `ruby-figma-bridge doctor` 子命令 |
 
 **本阶段完成标准**：每一项修复都有对应的最小验证（单测或一段可复现的手工命令 + 输出截图/记录），不能只改代码不留证据。
 
@@ -66,7 +66,7 @@
 ```text
 figma-bridge/
 ├── bin/
-│   └── figma-bridge                 # 可执行入口
+│   └── ruby-figma-bridge                 # 可执行入口
 ├── lib/
 │   ├── figma_bridge.rb              # require "figma_bridge"
 │   └── figma_bridge/
@@ -103,7 +103,7 @@ figma-bridge/
 │   ├── session_diff_spec.rb
 │   ├── mcp_client_spec.rb
 │   └── fixtures/
-├── figma-bridge.gemspec
+├── ruby-figma-bridge.gemspec
 ├── Gemfile
 ├── Rakefile
 ├── README.md
@@ -116,15 +116,15 @@ figma-bridge/
 ### 4.2 CLI 子命令与退出码（冻结契约）
 
 ```text
-figma-bridge doctor [--ping=true] [--json]
-figma-bridge brief <url> --out_dir=DIR [--with_motion=true] [--no-screenshot-base64]
-figma-bridge lint <url> [--out=lint.md] [--json] [--strict=true]
-figma-bridge diff --design=a.png --render=b.png [--out=diff.png] [--threshold=8] [--json]
-figma-bridge write <url> --code_file=fix.js --with_kit=1 --description="..."
-figma-bridge version <url> --title="..." --description="..."
-figma-bridge snapshot <url> --out=snap.xml
-figma-bridge sync --snapshot=snap.xml <url> [--deep=true] [--json]
-figma-bridge skill export --to=PATH [--force]
+ruby-figma-bridge doctor [--ping=true] [--json]
+ruby-figma-bridge brief <url> --out_dir=DIR [--with_motion=true] [--no-screenshot-base64]
+ruby-figma-bridge lint <url> [--out=lint.md] [--json] [--strict=true]
+ruby-figma-bridge diff --design=a.png --render=b.png [--out=diff.png] [--threshold=8] [--json]
+ruby-figma-bridge write <url> --code_file=fix.js --with_kit=1 --description="..."
+ruby-figma-bridge version <url> --title="..." --description="..."
+ruby-figma-bridge snapshot <url> --out=snap.xml
+ruby-figma-bridge sync --snapshot=snap.xml <url> [--deep=true] [--json]
+ruby-figma-bridge skill export --to=PATH [--force]
 ```
 
 退出码约定：
@@ -142,8 +142,8 @@ figma-bridge skill export --to=PATH [--force]
 
 ```text
 --config=PATH
-> ENV["FIGMA_BRIDGE_CONFIG"]
-> ./.figma-bridge/mcp.toml
+> ENV["RUBY_FIGMA_BRIDGE_CONFIG"]
+> ./.ruby-figma-bridge/mcp.toml
 > ~/.config/figma-bridge/mcp.toml
 > gem 自带 config/mcp.example.toml（只提示，不自动连）
 ```
@@ -179,8 +179,8 @@ figma-bridge skill export --to=PATH [--force]
 require_relative "lib/figma_bridge/version"
 
 Gem::Specification.new do |s|
-  s.name        = "figma-bridge"
-  s.version     = FigmaBridge::VERSION
+  s.name        = "ruby-figma-bridge"
+  s.version     = RubyRubyFigmaBridge::VERSION
   s.summary     = "Figma MCP bridge with design-to-code workflow, fidelity gates and layer lint"
   s.authors     = ["Your Name"]
   s.license     = "MIT"
@@ -188,12 +188,12 @@ Gem::Specification.new do |s|
   s.files = Dir["bin/*", "lib/**/*.rb", "config/mcp.example.toml",
                 "skills/**/*", "docs/**/*", "README.md", "CHANGELOG.md", "LICENSE"]
   s.bindir = "bin"
-  s.executables = ["figma-bridge"]
+  s.executables = ["ruby-figma-bridge"]
   s.require_paths = ["lib"]
   s.add_dependency "toml-rb", "~> 2.2"
   s.add_dependency "rexml", "~> 3.2"
   s.metadata["rubygems_mfa_required"] = "true"
-  s.metadata["source_code_uri"] = "https://github.com/ixepet/figma-bridge"
+  s.metadata["source_code_uri"] = "https://github.com/ixepet/ruby-figma-bridge"
 end
 ```
 
@@ -201,17 +201,17 @@ end
 
 - `vips / vipsheader / node / playwright` **不进依赖**，只由 doctor 检查
 - `mcp.toml` 不进 gem，只带 example
-- **先查 RubyGems 上 `figma-bridge` 是否可用**；若被占，用 `figma_bridge` 或 `fbridge`，但可执行名仍尽量 `figma-bridge` 并在 README 说明
+- **先查 RubyGems 上 `ruby-figma-bridge` 是否可用**；若被占，用 `figma_bridge` 或 `fbridge`，但可执行名仍尽量 `ruby-figma-bridge` 并在 README 说明
 
 ### 5.3 本地构建验证（首次发布前必做）
 
 ```bash
 bundle exec rspec
 bundle exec rubocop        # 可选
-gem build figma-bridge.gemspec
-gem install --local figma-bridge-*.gem
-figma-bridge doctor        # 必须可跑
-figma-bridge brief <url>   # 必须跑通
+gem build ruby-figma-bridge.gemspec
+gem install --local ruby-figma-bridge-*.gem
+ruby-figma-bridge doctor        # 必须可跑
+ruby-figma-bridge brief <url>   # 必须跑通
 ```
 
 ---
@@ -230,17 +230,17 @@ Skill 是 Agent 的**索引 / 路由 / 护栏**，不是实现文档：
 
 ```markdown
 ---
-name: figma-bridge
+name: ruby-figma-bridge
 description: Use when the user provides a Figma URL, asks for design-to-code,
 pixel fidelity verification, layer organization lint, or write-back edits
-via figma-bridge CLI.
+via ruby-figma-bridge CLI.
 ---
 
-# figma-bridge Skill
+# ruby-figma-bridge Skill
 
 ## When to use        # 用户贴 Figma 链接，要求还原/实现/改图/体检/验收
 ## When NOT to use    # 只要静态图片；付费生成但未确认报价
-## Prerequisites      # 先跑 figma-bridge doctor --json，缺失项按 hint 修复
+## Prerequisites      # 先跑 ruby-figma-bridge doctor --json，缺失项按 hint 修复
 ## Workflow           # brief → 实现 → diff → 修复循环；改图走 snapshot→确认→write→version
 ## Command index      # Intent | Command | Read | Next 表格
 ## Iron rules         # 见下方 6.4
@@ -252,11 +252,11 @@ Skill 正文里**不复制 JS_KIT、不复制 lint 规则细节**，只引用 `r
 ### 6.3 skill export 行为
 
 ```bash
-figma-bridge skill export --to=~/.claude/skills/figma-bridge
-figma-bridge skill export --to=.agents/skills/figma-bridge --force
+ruby-figma-bridge skill export --to=~/.claude/skills/ruby-figma-bridge
+ruby-figma-bridge skill export --to=.agents/skills/ruby-figma-bridge --force
 ```
 
-- 复制 gem 内 `skills/figma-bridge/` 到目标
+- 复制 gem 内 `skills/ruby-figma-bridge/` 到目标
 - 已存在且无 `--force` → 退出 1，提示
 - **不写任何 token / config**
 - 输出安装路径清单
@@ -278,16 +278,16 @@ figma-bridge skill export --to=.agents/skills/figma-bridge --force
 `SKILL.md` 头部或 references 写明：
 
 ```text
-requires: figma-bridge >= 0.6, < 1.0
+requires: ruby-figma-bridge >= 0.6, < 1.0
 ```
 
-`CHANGELOG.md` 同时记录 CLI 与 Skill 变化。Agent 调旧 CLI 遇参数不匹配时，`troubleshooting.md` 写明「先 `figma-bridge doctor` 看版本」。
+`CHANGELOG.md` 同时记录 CLI 与 Skill 变化。Agent 调旧 CLI 遇参数不匹配时，`troubleshooting.md` 写明「先 `ruby-figma-bridge doctor` 看版本」。
 
 ---
 
 ## 七、Phase 6：CI、发布与文档
 
-- **CI**：`bundle exec rspec` → `bundle exec rubocop`（可选）→ `gem build figma-bridge.gemspec`
+- **CI**：`bundle exec rspec` → `bundle exec rubocop`（可选）→ `gem build ruby-figma-bridge.gemspec`
 - **发布**：GitHub Actions，push tag `v*` 触发 `rubygems/release-gem`，Sigstore provenance
 - **CHANGELOG**：与 gem 版本、Skill 版本一起写
 - **README**：写清安装、config、命令、Skill 安装、安全协议；config 路径变化的迁移说明（保留 `--config`，doctor 打印当前路径）
@@ -298,12 +298,12 @@ requires: figma-bridge >= 0.6, < 1.0
 
 ## 八、验收清单
 
-- [ ] `figma-bridge doctor --json` 输出稳定，缺 vips/node 给 hint
-- [ ] `figma-bridge brief` 产出 `brief.json`（不含大 base64）、`design.png`、`asset-urls.txt`、checklist
-- [ ] `figma-bridge lint --json` 覆盖 R1–R8，strict 时 warn→error，退出码 2
-- [ ] `figma-bridge diff --json` 输出 `mismatch_pct` / mean / max / threshold / 有效样本
-- [ ] `figma-bridge sync --json` 能识别整帧 clone rebuilt，输出 `PROTOCOL_BLOCK`
-- [ ] `figma-bridge write --with_kit=1` 注入 JS_KIT，改后截图 + version
+- [ ] `ruby-figma-bridge doctor --json` 输出稳定，缺 vips/node 给 hint
+- [ ] `ruby-figma-bridge brief` 产出 `brief.json`（不含大 base64）、`design.png`、`asset-urls.txt`、checklist
+- [ ] `ruby-figma-bridge lint --json` 覆盖 R1–R8，strict 时 warn→error，退出码 2
+- [ ] `ruby-figma-bridge diff --json` 输出 `mismatch_pct` / mean / max / threshold / 有效样本
+- [ ] `ruby-figma-bridge sync --json` 能识别整帧 clone rebuilt，输出 `PROTOCOL_BLOCK`
+- [ ] `ruby-figma-bridge write --with_kit=1` 注入 JS_KIT，改后截图 + version
 - [ ] `skill export` 可安装到 `.claude/skills` / `.agents/skills`，无 `--force` 不覆盖
 - [ ] `gem build` + 本地安装后 CLI 全链路可用
 - [ ] RSpec 全绿；无真实 token/config 进仓库
@@ -315,7 +315,7 @@ requires: figma-bridge >= 0.6, < 1.0
 
 | 风险 | 处理 |
 | --- | --- |
-| gem 名冲突 | 先查 RubyGems；冲突则换 `figma_bridge`，可执行名仍 `figma-bridge` 并在 README 说明 |
+| gem 名冲突 | 先查 RubyGems；冲突则换 `figma_bridge`，可执行名仍 `ruby-figma-bridge` 并在 README 说明 |
 | config 路径变化破坏旧用法 | 保留 `--config`，doctor 打印当前路径；README 给迁移说明 |
 | Skill 与 CLI 参数漂移 | Skill 写 `requires` 版本；CI 加 grep 检查 Skill 中命令是否存在于 CLI help |
 | 外部二进制缺失 | doctor 只警告不失败；diff 无 vips 时给明确错误 |
@@ -360,7 +360,7 @@ requires: figma-bridge >= 0.6, < 1.0
 
 ### 11.2 本地归因层：diff 不只给百分比
 
-`figma-bridge diff --json` 增加：
+`ruby-figma-bridge diff --json` 增加：
 
 ```json
 {
@@ -402,7 +402,7 @@ Gem 内部用 JS_KIT 编译，编译器负责：自动 `await`、字体回退、
 {
   "status": "BLOCKED|NEEDS_CONFIRM|NEEDS_FIX|DONE",
   "code": "DIFF_COLOR_OFFSET",
-  "next_action": "run figma-bridge write --recipe=fix.json --dry_run=true",
+  "next_action": "run ruby-figma-bridge write --recipe=fix.json --dry_run=true",
   "evidence": ["diff-crops/r1.png"]
 }
 ```
@@ -621,7 +621,7 @@ shape（JSON Schema 形状校验）
 
 # 第四篇：实战评测与数据闭环（评审评估与补充）
 
-> **定位**：这一步决定 figma-bridge 是「看起来合理」还是「真的把国内模型托住了」。不要把测试当「随手跑几次」，要按小规模实验设计，做到**可复现、可对比、可归因**。
+> **定位**：这一步决定 ruby-figma-bridge 是「看起来合理」还是「真的把国内模型托住了」。不要把测试当「随手跑几次」，要按小规模实验设计，做到**可复现、可对比、可归因**。
 
 ## 二十五、总体评价
 
@@ -667,7 +667,7 @@ shape（JSON Schema 形状校验）
 - 每次实验设 **token 上限 / 轮次上限 / 付费调用上限**，超限自动停并记录
 - 付费能力（generate_image/weave）默认关闭，单独实验单独批准
 - 所有写回强制 `--dry_run=true`，只有明确批准才 `--commit`；实验期间禁止写正式 Figma 文件，用副本/测试文件
-- 跑前 `figma-bridge doctor --json` 存档，环境差异才能解释
+- 跑前 `ruby-figma-bridge doctor --json` 存档，环境差异才能解释
 
 ## 三十、第四篇验收清单（增补）
 

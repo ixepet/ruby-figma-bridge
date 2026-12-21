@@ -8,7 +8,7 @@
 #   4. ARGS["mappings"] 非空时 → send_code_connect_mappings 批量保存（务必先人工确认建议）
 #   本地仓库侧的 .figma.ts 模板文件用官方 CLI 发布：npx figma connect publish
 # @usage ruby scripts/figma-code-connect.rb
-require_relative "../lib/figma_bridge"
+require_relative "../lib/ruby_figma_bridge"
 require "json"
 
 ARGS = {
@@ -17,15 +17,15 @@ ARGS = {
 }
 
 def main
-  target = FigmaBridge.resolve_target(ARGS["url"])
-  client = FigmaBridge.connect
-  figma = FigmaBridge::Figma.new(client, target[:file_key],
+  target = RubyFigmaBridge.resolve_target(ARGS["url"])
+  client = RubyFigmaBridge.connect
+  figma = RubyFigmaBridge::Figma.new(client, target[:file_key],
                                   description: "Code Connect：读取/建议/保存 Figma-代码映射")
   existing = figma.get_code_connect_map(node_id: target[:node_id])
   suggestions = figma.get_code_connect_suggestions(node_id: target[:node_id])
   structure = begin
     figma.get_context_for_code_connect(node_id: target[:node_id])
-  rescue FigmaBridge::McpError => e
+  rescue RubyFigmaBridge::McpError => e
     { "skipped" => e.message }
   end
   saved = nil
@@ -44,7 +44,7 @@ def main
   })
 end
 
-if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]
-  ARGS.merge!(FigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
+if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
+  ARGS.merge!(RubyFigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
   main
 end

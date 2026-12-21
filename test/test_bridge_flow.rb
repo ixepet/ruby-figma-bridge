@@ -1,11 +1,11 @@
 # test/test_bridge_flow.rb — v0.4 流程优化产物的测试：JS_KIT 辅助函数齐全、build_brief 可调用、doctor 检查项可用。
 # 运行: ruby test/test_bridge_flow.rb
 require "minitest/autorun"
-require_relative "../lib/figma_bridge"
+require_relative "../lib/ruby_figma_bridge"
 
 class TestBridgeFlow < Minitest::Test
   def test_js_kit_contains_battle_tested_helpers
-    kit = FigmaBridge::JS_KIT
+    kit = RubyFigmaBridge::JS_KIT
     # 来自 debug log 的关键修复手法
     %w[pickFont mkText cloneOf absOf fixChildren bindPaint coverText findPetImages centerText].each do |h|
       assert_includes kit, h, "JS_KIT 缺少 #{h}"
@@ -21,15 +21,15 @@ class TestBridgeFlow < Minitest::Test
 
   def test_js_kit_is_heredoc_safe
     # 单引号 heredoc 不应留下 Ruby 插值痕迹
-    refute_includes FigmaBridge::JS_KIT, '#{'
+    refute_includes RubyFigmaBridge::JS_KIT, '#{'
   end
 
   def test_build_brief_respond_to
-    assert_respond_to FigmaBridge, :build_brief
+    assert_respond_to RubyFigmaBridge, :build_brief
   end
 
   def test_brief_args_of_build_brief
-    m = FigmaBridge.method(:build_brief)
+    m = RubyFigmaBridge.method(:build_brief)
     # Ruby 2.6: 必填关键字参数是 :keyreq，可选是 :key
     params = m.parameters
     kw = params.select { |t, _| t == :key || t == :keyreq }.map { |_, n| n }
@@ -37,7 +37,7 @@ class TestBridgeFlow < Minitest::Test
   end
 
   def test_new_commands_registered_in_config
-    cfg = FigmaBridge.load_config
+    cfg = RubyFigmaBridge.load_config
     skills = cfg["skills"] || {}
     %w[figma-brief figma-version figma-doctor].each do |cmd|
       assert skills.key?(cmd), "config 缺少 #{cmd}"
@@ -45,18 +45,18 @@ class TestBridgeFlow < Minitest::Test
   end
 
   def test_fidelity_checklist_shared
-    assert FigmaBridge::FIDELITY_CHECKLIST.length >= 10
-    assert FigmaBridge::FIDELITY_CHECKLIST.any? { |s| s.include?("截图") }
+    assert RubyFigmaBridge::FIDELITY_CHECKLIST.length >= 10
+    assert RubyFigmaBridge::FIDELITY_CHECKLIST.any? { |s| s.include?("截图") }
   end
 
   def test_sparse_response_detection_is_explicit
-    assert FigmaBridge.sparse_response?({ "sparse" => true })
-    assert FigmaBridge.sparse_response?({ "meta" => { "sparse" => true } })
-    assert FigmaBridge.sparse_response?({ "isSparse" => true })
-    refute FigmaBridge.sparse_response?({ "note" => "this design is sparse in detail" }), "文本里出现 sparse 不应误触发"
-    refute FigmaBridge.sparse_response?({ "sparse" => false })
-    refute FigmaBridge.sparse_response?("sparse string response")
-    refute FigmaBridge.sparse_response?(nil)
+    assert RubyFigmaBridge.sparse_response?({ "sparse" => true })
+    assert RubyFigmaBridge.sparse_response?({ "meta" => { "sparse" => true } })
+    assert RubyFigmaBridge.sparse_response?({ "isSparse" => true })
+    refute RubyFigmaBridge.sparse_response?({ "note" => "this design is sparse in detail" }), "文本里出现 sparse 不应误触发"
+    refute RubyFigmaBridge.sparse_response?({ "sparse" => false })
+    refute RubyFigmaBridge.sparse_response?("sparse string response")
+    refute RubyFigmaBridge.sparse_response?(nil)
   end
 
   def test_metadata_child_ids_uses_layer_lint_parser
@@ -70,13 +70,13 @@ class TestBridgeFlow < Minitest::Test
         </frame>
       </canvas>IMPORTANT: 尾部说明文本含有 id="9:9" 不应被提取
     XML
-    ids = FigmaBridge.metadata_child_ids(xml, "0:1")
+    ids = RubyFigmaBridge.metadata_child_ids(xml, "0:1")
     assert_equal %w[1:1 1:2 1:3 1:4], ids.sort
     refute_includes ids, "9:9", "尾部说明文本里的 id 不应被正则误提取"
   end
 
   def test_js_kit_hex_supports_three_digit
-    kit = FigmaBridge::JS_KIT
+    kit = RubyFigmaBridge::JS_KIT
     assert_includes kit, "s.length === 3", "JS_KIT hex 应支持 3 位色值展开"
     assert_includes kit, "console.warn", "JS_KIT shadow 失败应告警而非静默"
   end

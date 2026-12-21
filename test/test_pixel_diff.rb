@@ -3,11 +3,11 @@
 require "minitest/autorun"
 require "tmpdir"
 require "fileutils"
-require_relative "../lib/figma_bridge/pixel_diff"
+require_relative "../lib/ruby_figma_bridge/pixel_diff"
 
 class TestPixelDiff < Minitest::Test
   def setup
-    skip "系统没有 vips CLI（libvips）" unless FigmaBridge::PixelDiff.vips_available?
+    skip "系统没有 vips CLI（libvips）" unless RubyFigmaBridge::PixelDiff.vips_available?
     @dir = Dir.mktmpdir
     # 纯黑 100x100（1 波段，验证归一化）
     sys("vips", "black", File.join(@dir, "a.png"), "100", "100")
@@ -24,42 +24,42 @@ class TestPixelDiff < Minitest::Test
   end
 
   def test_identical_images_zero_mismatch
-    r = FigmaBridge::PixelDiff.compare(design: File.join(@dir, "a.png"), render: File.join(@dir, "b.png"),
+    r = RubyFigmaBridge::PixelDiff.compare(design: File.join(@dir, "a.png"), render: File.join(@dir, "b.png"),
                                        out: File.join(@dir, "diff1.png"))
     assert_equal 0.0, r[:mismatch_pct]
     assert File.exist?(r[:diff_image])
   end
 
   def test_inverted_images_full_mismatch
-    r = FigmaBridge::PixelDiff.compare(design: File.join(@dir, "a.png"), render: File.join(@dir, "c.png"),
+    r = RubyFigmaBridge::PixelDiff.compare(design: File.join(@dir, "a.png"), render: File.join(@dir, "c.png"),
                                        out: File.join(@dir, "diff2.png"), threshold: 8)
     assert r[:mismatch_pct] > 99.0, "反相图应接近 100% 不一致，实际 #{r[:mismatch_pct]}"
     assert r[:max] >= 250.0
   end
 
   def test_resize_alignment
-    r = FigmaBridge::PixelDiff.compare(design: File.join(@dir, "a.png"), render: File.join(@dir, "small.png"),
+    r = RubyFigmaBridge::PixelDiff.compare(design: File.join(@dir, "a.png"), render: File.join(@dir, "small.png"),
                                        out: File.join(@dir, "diff3.png"))
     assert r[:resized]
     assert_equal 0.0, r[:mismatch_pct] # 缩放后纯黑对纯黑仍一致
   end
 
   def test_missing_file_raises
-    assert_raises(FigmaBridge::DiffError) do
-      FigmaBridge::PixelDiff.compare(design: File.join(@dir, "nope.png"), render: File.join(@dir, "b.png"))
+    assert_raises(RubyFigmaBridge::DiffError) do
+      RubyFigmaBridge::PixelDiff.compare(design: File.join(@dir, "nope.png"), render: File.join(@dir, "b.png"))
     end
   end
 
   def test_embed_branch_when_render_shorter_than_design
     # wide.png 200x50 → 按设计宽度 100 缩放 → 100x25，低于设计 100x100，需 embed 补齐
-    r = FigmaBridge::PixelDiff.compare(design: File.join(@dir, "a.png"), render: File.join(@dir, "wide.png"),
+    r = RubyFigmaBridge::PixelDiff.compare(design: File.join(@dir, "a.png"), render: File.join(@dir, "wide.png"),
                                        out: File.join(@dir, "diff4.png"))
     assert r[:resized]
     assert_equal 0.0, r[:mismatch_pct], "纯黑补齐后仍应与纯黑设计图一致"
   end
 
   def test_result_includes_threshold_and_sample_count
-    r = FigmaBridge::PixelDiff.compare(design: File.join(@dir, "a.png"), render: File.join(@dir, "b.png"),
+    r = RubyFigmaBridge::PixelDiff.compare(design: File.join(@dir, "a.png"), render: File.join(@dir, "b.png"),
                                        out: File.join(@dir, "diff5.png"), threshold: 8)
     assert_equal 8, r[:threshold]
     assert_equal 100 * 100, r[:sample_count]

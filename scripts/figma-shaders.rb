@@ -4,11 +4,11 @@
 # @desc Shader 库管理（WebGPU shader fill/effect，可在文件里用 figma.importShaderById 应用）。
 #   子命令：list（账号库，需 planKey，缺省自动选）/ list-file（某文件里用到的）/ get(id) /
 #           create(name, kind=fill|effect) / update(id, kind, --main_ts=main.ts 路径, commit_message)
-# @usage ruby bin/figma figma-shaders --cmd=list
-#        ruby bin/figma figma-shaders --cmd=list-file --url="https://www.figma.com/design/<key>/<name>"
-#        ruby bin/figma figma-shaders --cmd=create --name="流体渐变" --kind=fill --desc="…"
-#        ruby bin/figma figma-shaders --cmd=update --id=<id> --kind=fill --main_ts=./main.ts --commit_message="…"
-require_relative "../lib/figma_bridge"
+# @usage ruby bin/ruby-figma figma-shaders --cmd=list
+#        ruby bin/ruby-figma figma-shaders --cmd=list-file --url="https://www.figma.com/design/<key>/<name>"
+#        ruby bin/ruby-figma figma-shaders --cmd=create --name="流体渐变" --kind=fill --desc="…"
+#        ruby bin/ruby-figma figma-shaders --cmd=update --id=<id> --kind=fill --main_ts=./main.ts --commit_message="…"
+require_relative "../lib/ruby_figma_bridge"
 require "json"
 
 ARGS = {
@@ -27,18 +27,18 @@ ARGS = {
 }
 
 def main
-  client = FigmaBridge.connect
+  client = RubyFigmaBridge.connect
   cmd = ARGS["cmd"]
   plan_key = ARGS["plan_key"].to_s
-  plan_key = FigmaBridge.default_plan_key(client) if plan_key.empty?
-  figma = FigmaBridge::Figma.new(client, "")
+  plan_key = RubyFigmaBridge.default_plan_key(client) if plan_key.empty?
+  figma = RubyFigmaBridge::Figma.new(client, "")
   res =
     case cmd
     when "list"
       figma.list_shaders(plan_key: plan_key)
     when "list-file"
-      p = FigmaBridge.parse_figma_url(ARGS["url"])
-      f2 = FigmaBridge::Figma.new(client, p.file_key, description: "查看文件中的 shaders")
+      p = RubyFigmaBridge.parse_figma_url(ARGS["url"])
+      f2 = RubyFigmaBridge::Figma.new(client, p.file_key, description: "查看文件中的 shaders")
       f2.list_file_shaders
     when "get"
       figma.get_shader(id: ARGS["id"], version: ARGS["version"].to_s.empty? ? nil : ARGS["version"], include_source: true)
@@ -59,7 +59,7 @@ def main
   puts JSON.pretty_generate({ plan_key: plan_key, result: res })
 end
 
-if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]
-  ARGS.merge!(FigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
+if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
+  ARGS.merge!(RubyFigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
   main
 end

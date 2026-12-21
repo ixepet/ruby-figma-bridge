@@ -9,7 +9,7 @@
 # @usage figma-bridge doctor              # 本地检查（human 可读输出）
 #        figma-bridge doctor --json       # 稳定 JSON 输出
 #        figma-bridge doctor --ping=true  # 含 MCP 握手 + whoami
-require_relative "../lib/figma_bridge"
+require_relative "../lib/ruby_figma_bridge"
 require "json"
 
 ARGS = {
@@ -54,17 +54,17 @@ def main
   end
 
   # --- vips（可选，缺失 warn 不 fail）---
-  if FigmaBridge::PixelDiff.vips_available?
-    add.call("vips", "pass", FigmaBridge::PixelDiff.vips_bin)
+  if RubyFigmaBridge::PixelDiff.vips_available?
+    add.call("vips", "pass", RubyFigmaBridge::PixelDiff.vips_bin)
   else
     add.call("vips", "warn", "未找到", "brew install vips（像素 diff 功能需要）")
   end
 
   # --- vipsheader（可选，缺失 warn 不 fail）---
   begin
-    bin = FigmaBridge::PixelDiff.vipsheader_bin
+    bin = RubyFigmaBridge::PixelDiff.vipsheader_bin
     add.call("vipsheader", "pass", bin)
-  rescue FigmaBridge::DiffError => e
+  rescue RubyFigmaBridge::DiffError => e
     add.call("vipsheader", "warn", e.message[0, 80], "brew install vips（包含 vipsheader）")
   end
 
@@ -96,19 +96,19 @@ def main
   # --- config 多级查找 ---
   config_path = ARGS["config"]
   begin
-    cfg, found_path, source = FigmaBridge::Config.load_with_source(config_path)
+    cfg, found_path, source = RubyFigmaBridge::Config.load_with_source(config_path)
     source_label = {
       explicit: "--config 指定",
-      env: "ENV[FIGMA_BRIDGE_CONFIG]",
-      project: "项目级 .figma-bridge/mcp.toml",
-      user: "用户级 ~/.config/figma-bridge/mcp.toml",
+      env: "ENV[RUBY_FIGMA_BRIDGE_CONFIG]",
+      project: "项目级 .ruby-figma-bridge/mcp.toml",
+      user: "用户级 ~/.config/ruby-figma-bridge/mcp.toml",
       legacy_project: "旧版项目级 config/mcp.toml",
       example: "gem 示例配置（仅提示）"
     }[source] || source.to_s
 
     if source == :example
       add.call("config", "warn", "命中示例配置: #{found_path}",
-               "请创建 ./.figma-bridge/mcp.toml 或 ~/.config/figma-bridge/mcp.toml")
+               "请创建 ./.ruby-figma-bridge/mcp.toml 或 ~/.config/ruby-figma-bridge/mcp.toml")
     else
       add.call("config", "pass", "#{source_label}: #{found_path}")
     end
@@ -116,7 +116,7 @@ def main
     # 检查关键字段
     srv = (cfg["mcp_servers"] || cfg["mcpServers"])["figma"]
     if srv.is_a?(Hash)
-      url = FigmaBridge::Config.cfg_get(srv, "url")
+      url = RubyFigmaBridge::Config.cfg_get(srv, "url")
       add.call("config [mcp_servers.figma]", "pass", "url=#{url}")
     else
       add.call("config [mcp_servers.figma]", "fail", "缺失", "配置中需要 [mcp_servers.figma] 段")
@@ -139,7 +139,7 @@ def main
     else
       add.call("tools 清单", "warn", "#{tools_count} 个（期望 >= 60）", "参考 config/mcp.example.toml 补全")
     end
-  rescue FigmaBridge::McpError => e
+  rescue RubyFigmaBridge::McpError => e
     add.call("config", "fail", e.message[0, 120], "参考 config/mcp.example.toml 创建配置")
   end
 
@@ -154,9 +154,9 @@ def main
   # --- MCP 握手（仅 --ping=true）---
   if ARGS["ping"] == true
     begin
-      client = FigmaBridge.connect(config_path)
+      client = RubyFigmaBridge.connect(config_path)
       client.connect!
-      w = FigmaBridge::McpClient.unwrap(client.call_tool("whoami", {}))
+      w = RubyFigmaBridge::McpClient.unwrap(client.call_tool("whoami", {}))
       w = w["whoami"] if w.is_a?(Hash) && w["whoami"].is_a?(Hash)
       email = (w["email"] || w["handle"]).to_s
       add.call("MCP 握手 + whoami", "pass", email)
@@ -197,7 +197,7 @@ def main
     end
     puts ""
     puts "配置查找顺序："
-    FigmaBridge::Config.search_order_description.each { |s| puts "  #{s}" }
+    RubyFigmaBridge::Config.search_order_description.each { |s| puts "  #{s}" }
     puts ""
     if has_fail
       puts "结果: 存在关键问题（FAIL），请按 hint 修复后重试。"
@@ -211,7 +211,7 @@ def main
   exit(ok ? 0 : 1)
 end
 
-if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]
-  ARGS.merge!(FigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
+if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
+  ARGS.merge!(RubyFigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
   main
 end

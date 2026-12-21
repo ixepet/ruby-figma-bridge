@@ -5,9 +5,9 @@
 #       --deep=true 开启深思考开关：报告附加«意图分析提示块»，提示 AI 逐条判断修改意图并列出铺展候选。
 #       安全协议（强制输出在报告末尾）：检测到«应用到所有相关页面»类请求时先出报告请用户判断；
 #       铺展前必须询问«新建 frame（默认）还是覆盖原图»；未经确认禁止写操作；用户手动修改永不覆盖。
-# @usage ruby bin/figma figma-sync "https://www.figma.com/design/KEY/F?node-id=809-2" --deep=true --out=sync.md
-#        离线模式：ruby bin/figma figma-sync --old=docs/snapshots/809-2/<ts>/meta.xml --file=current.xml --deep=true
-require_relative "../lib/figma_bridge"
+# @usage ruby bin/ruby-figma figma-sync "https://www.figma.com/design/KEY/F?node-id=809-2" --deep=true --out=sync.md
+#        离线模式：ruby bin/ruby-figma figma-sync --old=docs/snapshots/809-2/<ts>/meta.xml --file=current.xml --deep=true
+require_relative "../lib/ruby_figma_bridge"
 require "json"
 
 ARGS = {
@@ -41,7 +41,7 @@ def main
   file_key = nil
   url = ARGS["url"].to_s
   if url.include?("figma.com") && !url.include?("REPLACE_ME")
-    p = FigmaBridge.parse_figma_url(url)
+    p = RubyFigmaBridge.parse_figma_url(url)
     node_id = p.node_id
     file_key = p.file_key
   end
@@ -53,7 +53,7 @@ def main
     raise ArgumentError, "没有找到 #{node_id} 的历史快照，请先跑 figma-snapshot" if old_path.nil?
   end
   old_xml = File.read(old_path)
-  old_root = FigmaBridge::LayerLint.parse_tree(FigmaBridge::LayerLint.extract_xml(old_xml))
+  old_root = RubyFigmaBridge::LayerLint.parse_tree(RubyFigmaBridge::LayerLint.extract_xml(old_xml))
   node_id ||= old_root.id
   snap_json = load_snapshot_json(old_path)
 
@@ -63,15 +63,15 @@ def main
     current_desc = "离线文件 #{ARGS['file']}"
   else
     raise ArgumentError, "在线模式需要 --url（带 node-id）" if node_id.nil? || file_key.nil?
-    client = FigmaBridge.connect
-    figma = FigmaBridge::Figma.new(client, file_key, description: "会话对照 figma-sync")
+    client = RubyFigmaBridge.connect
+    figma = RubyFigmaBridge::Figma.new(client, file_key, description: "会话对照 figma-sync")
     new_xml = figma.get_metadata(node_id: node_id)
     current_desc = "在线 get_metadata（#{file_key} ##{node_id}）"
   end
 
   # 3) diff + 报告
-  result = FigmaBridge::SessionDiff.diff(old_xml, new_xml)
-  new_root = FigmaBridge::LayerLint.parse_tree(FigmaBridge::LayerLint.extract_xml(new_xml))
+  result = RubyFigmaBridge::SessionDiff.diff(old_xml, new_xml)
+  new_root = RubyFigmaBridge::LayerLint.parse_tree(RubyFigmaBridge::LayerLint.extract_xml(new_xml))
   snapshot_desc = old_path.dup
   if snap_json["captured_at"]
     snapshot_desc += "（#{snap_json['captured_at']}"
@@ -79,7 +79,7 @@ def main
     snapshot_desc += "）"
   end
 
-  md = FigmaBridge::SessionDiff.format_markdown(result,
+  md = RubyFigmaBridge::SessionDiff.format_markdown(result,
     meta: {
       node_id: node_id,
       node_name: new_root.name,
@@ -101,7 +101,7 @@ def main
   end
 end
 
-if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]
-  ARGS.merge!(FigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
+if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
+  ARGS.merge!(RubyFigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
   main
 end

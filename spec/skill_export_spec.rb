@@ -3,7 +3,7 @@ require "spec_helper"
 require "tmpdir"
 require "fileutils"
 
-RSpec.describe FigmaBridge::SkillExport do
+RSpec.describe RubyFigmaBridge::SkillExport do
   before(:each) do
     @tmpdir = Dir.mktmpdir
   end
@@ -13,8 +13,8 @@ RSpec.describe FigmaBridge::SkillExport do
   end
 
   describe ".source_dir" do
-    it "points to skills/figma-bridge" do
-      expect(described_class.source_dir).to include("skills/figma-bridge")
+    it "points to skills/ruby-figma-bridge" do
+      expect(described_class.source_dir).to include("skills/ruby-figma-bridge")
       expect(File.directory?(described_class.source_dir)).to be_truthy
     end
   end

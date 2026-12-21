@@ -2,7 +2,7 @@
 require "spec_helper"
 require "tempfile"
 
-RSpec.describe FigmaBridge::LayerLint do
+RSpec.describe RubyFigmaBridge::LayerLint do
   # 规范合规的屏幕
   let(:fixture_clean) do
     <<~XML

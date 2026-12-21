@@ -5,7 +5,7 @@ require "fileutils"
 
 RSpec.describe "Phase 10+ 新模块" do
   # ---------- Status 状态机 ----------
-  describe FigmaBridge::Status do
+  describe RubyFigmaBridge::Status do
     it "builds DONE status" do
       result = described_class.done(code: "TEST_OK", message: "test")
       expect(result[:status]).to eq("DONE")
@@ -42,7 +42,7 @@ RSpec.describe "Phase 10+ 新模块" do
   end
 
   # ---------- ErrorCodes 注册表 ----------
-  describe FigmaBridge::ErrorCodes do
+  describe RubyFigmaBridge::ErrorCodes do
     it "has all codes registered" do
       expect(described_class.registered?("CONFIG_NOT_FOUND")).to be_truthy
       expect(described_class.registered?("SCHEMA_INVALID")).to be_truthy
@@ -71,7 +71,7 @@ RSpec.describe "Phase 10+ 新模块" do
   end
 
   # ---------- Recipe 编译器 ----------
-  describe FigmaBridge::Recipe do
+  describe RubyFigmaBridge::Recipe do
     let(:valid_recipe) do
       {
         "schema_version" => "1",
@@ -196,7 +196,7 @@ RSpec.describe "Phase 10+ 新模块" do
       it "rejects unknown extension" do
         path = File.join(@tmpdir, "recipe.yaml")
         File.write(path, "foo: bar")
-        expect { described_class.load_file(path) }.to raise_error(FigmaBridge::McpError, /不支持/)
+        expect { described_class.load_file(path) }.to raise_error(RubyFigmaBridge::McpError, /不支持/)
       end
     end
 
@@ -210,7 +210,7 @@ RSpec.describe "Phase 10+ 新模块" do
   end
 
   # ---------- SchemaValidator ----------
-  describe FigmaBridge::SchemaValidator do
+  describe RubyFigmaBridge::SchemaValidator do
     it "loads recipe schema" do
       schema = described_class.load_schema("recipe-v1.json")
       expect(schema["$id"]).to eq("recipe-v1.json")
@@ -269,7 +269,7 @@ RSpec.describe "Phase 10+ 新模块" do
   end
 
   # ---------- BriefV2 ----------
-  describe FigmaBridge::BriefV2 do
+  describe RubyFigmaBridge::BriefV2 do
     let(:sample_xml) do
       <<~XML
         <frame id="1:1" name="屏幕A" x="0" y="0" width="402" height="874">
@@ -311,7 +311,7 @@ RSpec.describe "Phase 10+ 新模块" do
   end
 
   # ---------- DiffAttribution ----------
-  describe FigmaBridge::DiffAttribution do
+  describe RubyFigmaBridge::DiffAttribution do
     it "attributes offset region" do
       region = { description: "元素位置偏移", bbox: [0, 0, 100, 100] }
       result = described_class.attribute_region(region)

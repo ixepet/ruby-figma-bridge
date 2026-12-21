@@ -3,10 +3,10 @@
 # @command figma-gen-image
 # @desc 文生图，直接生成到 Figma 文件里（generate_image）。付费能力：每次调用消耗 Figma AI credits。
 #       不传 --node_id 时新建图片 frame；传了则替换该节点的图片 fill（不改变尺寸）。
-# @usage ruby bin/figma figma-gen-image "https://www.figma.com/design/<fileKey>/<name>" \
+# @usage ruby bin/ruby-figma figma-gen-image "https://www.figma.com/design/<fileKey>/<name>" \
 #          --prompt="星空下的山间小屋，电影感光影" --width=1024 --height=1024
-#        ruby bin/figma figma-gen-image "..." --prompt="新背景" --node_id="12:34" --model="gemini-3.1-flash-image"
-require_relative "../lib/figma_bridge"
+#        ruby bin/ruby-figma figma-gen-image "..." --prompt="新背景" --node_id="12:34" --model="gemini-3.1-flash-image"
+require_relative "../lib/ruby_figma_bridge"
 require "json"
 
 ARGS = {
@@ -19,9 +19,9 @@ ARGS = {
 }
 
 def main
-  p = FigmaBridge.parse_figma_url(ARGS["url"])
-  client = FigmaBridge.connect
-  figma = FigmaBridge::Figma.new(client, p.file_key, description: "AI 文生图进文件: #{ARGS['prompt'][0, 40]}")
+  p = RubyFigmaBridge.parse_figma_url(ARGS["url"])
+  client = RubyFigmaBridge.connect
+  figma = RubyFigmaBridge::Figma.new(client, p.file_key, description: "AI 文生图进文件: #{ARGS['prompt'][0, 40]}")
   warn "⚠️  该调用会消耗 Figma AI credits（付费能力）"
   res = figma.generate_image(
     prompt: ARGS["prompt"],
@@ -33,7 +33,7 @@ def main
   puts JSON.pretty_generate(res)
 end
 
-if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]
-  ARGS.merge!(FigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
+if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
+  ARGS.merge!(RubyFigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
   main
 end

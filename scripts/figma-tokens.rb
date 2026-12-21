@@ -5,7 +5,7 @@
 #       输出扁平表 {"collection/name" => value}，可另存为 tokens.json / tokens.css，
 #       让代码与设计共用同一套语言（CC/Codex 最佳实践）。
 # @usage ruby scripts/figma-tokens.rb
-require_relative "../lib/figma_bridge"
+require_relative "../lib/ruby_figma_bridge"
 require "json"
 
 ARGS = {
@@ -25,14 +25,14 @@ def flatten(obj, prefix = "", out = {})
 end
 
 def main
-  target = FigmaBridge.resolve_target(ARGS["url"])
-  client = FigmaBridge.connect
-  figma = FigmaBridge::Figma.new(client, target[:file_key], description: "导出设计 token")
+  target = RubyFigmaBridge.resolve_target(ARGS["url"])
+  client = RubyFigmaBridge.connect
+  figma = RubyFigmaBridge::Figma.new(client, target[:file_key], description: "导出设计 token")
   vars = figma.get_variable_defs(node_id: target[:node_id])
   puts JSON.pretty_generate({ target: target, raw: vars, flat: flatten(vars) })
 end
 
-if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]
-  ARGS.merge!(FigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
+if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
+  ARGS.merge!(RubyFigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
   main
 end

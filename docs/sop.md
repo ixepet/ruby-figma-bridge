@@ -1,4 +1,4 @@
-# figma-bridge 标准工作流 SOP（v0.5，全部来自实战 debug/polish log）
+# ruby-figma-bridge 标准工作流 SOP（v0.5，全部来自实战 debug/polish log）
 
 > v0.5 更新（见 docs/execution-report-还原度与图层组织-2026-12.md）：确立「还原度是底线、创意是上限」的项目原则；新增动工前门禁与图层组织规范。
 

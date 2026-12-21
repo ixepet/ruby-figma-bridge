@@ -32,13 +32,13 @@ jobs:
 
       - name: Build gem
         run: |
-          gem build figma-bridge.gemspec
+          gem build ruby-figma-bridge.gemspec
 
       - name: Verify gem installs
         run: |
-          gem install --local ./figma-bridge-*.gem
-          figma-bridge --version
-          figma-bridge list
+          gem install --local ./ruby-figma-bridge-*.gem
+          ruby-figma-bridge --version
+          ruby-figma-bridge list
 
   lint:
     runs-on: ubuntu-latest
@@ -52,7 +52,7 @@ jobs:
 
       - name: Check Ruby syntax
         run: |
-          for f in lib/**/*.rb scripts/*.rb bin/figma-bridge; do
+          for f in lib/**/*.rb scripts/*.rb bin/ruby-figma-bridge; do
             ruby -c "$f" || exit 1
           done
 

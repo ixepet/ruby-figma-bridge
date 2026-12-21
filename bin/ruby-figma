@@ -1,0 +1,28 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+# bin/ruby-figma — 【已废弃】兼容 shim，请改用 bin/ruby-figma-bridge
+# 旧用法: ruby bin/ruby-figma figma-doctor --ping=true
+# 新用法: ruby bin/ruby-figma-bridge doctor --ping=true
+# 迁移说明见 README.md「从 bin/ruby-figma 迁移到 bin/ruby-figma-bridge」一节。
+
+warn "⚠️  bin/ruby-figma 已废弃，请改用 bin/ruby-figma-bridge"
+warn "   旧: ruby bin/ruby-figma figma-doctor --ping=true"
+warn "   新: ruby bin/ruby-figma-bridge doctor --ping=true"
+warn ""
+
+lib = File.expand_path("../lib", __dir__)
+$LOAD_PATH.unshift(lib) unless $LOAD_PATH.include?(lib)
+
+require "ruby_figma_bridge"
+require "ruby_figma_bridge/cli"
+
+# 将旧命令名（figma-doctor）转换为新子命令名（doctor）
+args = ARGV.dup
+first = args.first
+if first && first.start_with?("figma-")
+  short = first.sub(/^figma-/, "")
+  # 如果短名在映射中，替换为短名；否则保留原样（向后兼容未映射的命令）
+  args[0] = short if RubyFigmaBridge::CLI::SUBCOMMANDS.key?(short)
+end
+
+RubyFigmaBridge::CLI.run(args)

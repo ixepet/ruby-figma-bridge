@@ -2,10 +2,10 @@
 # 运行: ruby test/test_layer_lint.rb
 require "minitest/autorun"
 require "tempfile"
-require_relative "../lib/figma_bridge"
+require_relative "../lib/ruby_figma_bridge"
 
 class TestLayerLint < Minitest::Test
-  Lint = FigmaBridge::LayerLint
+  Lint = RubyFigmaBridge::LayerLint
 
   # 规范合规的屏幕：分区前缀齐全且有序，背景区内允许默认名（降级 info）
   FIXTURE_CLEAN = <<~XML

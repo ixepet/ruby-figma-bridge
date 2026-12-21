@@ -1,7 +1,7 @@
 # spec/args_spec.rb — 命令行参数解析（从 test/test_args.rb 迁移）
 require "spec_helper"
 
-RSpec.describe FigmaBridge::Args do
+RSpec.describe RubyFigmaBridge::Args do
   describe ".parse" do
     it "parses positional url" do
       result = described_class.parse(["https://www.figma.com/design/K/F?node-id=1-2"])

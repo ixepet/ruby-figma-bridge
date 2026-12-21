@@ -1,4 +1,4 @@
-# figma-bridge —— Figma MCP Ruby 桥接工具
+# ruby-figma-bridge —— Figma MCP Ruby 桥接工具
 
 > 目标：参考 Claude Code / Codex 操作 Figma 的逻辑与调用方式，在本地用 Ruby 固化成一套可复用脚本，
 > 补齐 Figma MCP 在本地 CLI 化、流程固化与还原度验收上的差距。
@@ -10,50 +10,50 @@
 ### 从 RubyGems 安装（发布后）
 
 ```bash
-gem install figma-bridge
-figma-bridge doctor
+gem install ruby-figma-bridge
+ruby-figma-bridge doctor
 ```
 
 ### 从源码安装
 
 ```bash
-git clone https://github.com/ixepet/figma-bridge.git
-cd figma-bridge
-gem build figma-bridge.gemspec
-gem install --local ./figma-bridge-*.gem
+git clone https://github.com/ixepet/ruby-figma-bridge.git
+cd ruby-figma-bridge
+gem build ruby-figma-bridge.gemspec
+gem install --local ./ruby-figma-bridge-*.gem
 ```
 
 ### 从源码直接运行（免安装）
 
 ```bash
-./bin/figma-bridge doctor
-./bin/figma-bridge list
+./bin/ruby-figma-bridge doctor
+./bin/ruby-figma-bridge list
 ```
 
 ### 安装 Skill 到 Agent 目录
 
 ```bash
-figma-bridge skill export --to=~/.claude/skills/figma-bridge
+ruby-figma-bridge skill export --to=~/.claude/skills/ruby-figma-bridge
 # 或
-figma-bridge skill export --to=.agents/skills/figma-bridge
+ruby-figma-bridge skill export --to=.agents/skills/ruby-figma-bridge
 ```
 
 ## 快速开始
 
 ```bash
 # 1. 环境自检
-figma-bridge doctor --json
+ruby-figma-bridge doctor --json
 
 # 2. 配置（首次运行会提示创建）
-#    项目级: ./.figma-bridge/mcp.toml
+#    项目级: ./.ruby-figma-bridge/mcp.toml
 #    用户级: ~/.config/figma-bridge/mcp.toml
 #    参考: config/mcp.example.toml
 
 # 3. 生成设计 brief
-figma-bridge brief "https://www.figma.com/design/KEY/F?node-id=1-2" --out_dir=brief-out
+ruby-figma-bridge brief "https://www.figma.com/design/KEY/F?node-id=1-2" --out_dir=brief-out
 
 # 4. 图层体检
-figma-bridge lint "https://www.figma.com/design/KEY/F?node-id=1-2"
+ruby-figma-bridge lint "https://www.figma.com/design/KEY/F?node-id=1-2"
 ```
 
 ## 一、竞品怎么操作 Figma（调研结论）
@@ -117,20 +117,20 @@ figma-bridge lint "https://www.figma.com/design/KEY/F?node-id=1-2"
 ```
 figma-bridge/
 ├── bin/
-│   ├── figma-bridge                # ★ 新 CLI 入口（v0.8+）：figma-bridge <subcommand> [url] [--key=value ...]
-│   └── figma                       # 【已废弃】兼容 shim，转发到 figma-bridge
+│   ├── ruby-figma-bridge                # ★ 新 CLI 入口（v0.8+）：ruby-figma-bridge <subcommand> [url] [--key=value ...]
+│   └── figma                       # 【已废弃】兼容 shim，转发到 ruby-figma-bridge
 ├── run_tests.sh                    # minitest 套件（Ruby 2.6.10）
 ├── run_specs.sh                    # ★ RSpec 套件（rbenv Ruby 4.0.9）
 ├── Gemfile                         # ★ gem 依赖声明（Phase 4 准备）
 ├── config/
-│   ├── mcp.toml                  # 本地配置（旧版位置，向后兼容；推荐改用 ./.figma-bridge/mcp.toml）
+│   ├── mcp.toml                  # 本地配置（旧版位置，向后兼容；推荐改用 ./.ruby-figma-bridge/mcp.toml）
 │   └── mcp.example.toml          # ★ 示例配置（gem 自带，含全部字段说明，不含真实 token）
 ├── lib/
 │   ├── figma_bridge.rb             # 统一入口：require "figma_bridge"
 │   └── figma_bridge/
 │       ├── version.rb              # gem 版本号
 │       ├── cli.rb                  # ★ CLI 子命令分发（短名→脚本映射）
-│       ├── config.rb               # ★ 多级配置查找（--config > ENV > ./.figma-bridge/ > ~/.config/ > 旧版兼容）
+│       ├── config.rb               # ★ 多级配置查找（--config > ENV > ./.ruby-figma-bridge/ > ~/.config/ > 旧版兼容）
 │       ├── mcp_client.rb           # MCP Streamable-HTTP 客户端（JSON-RPC + SSE + Mcp-Session-Id + Bearer）
 │       ├── figma_url.rb            # 官方 URL 解析规则（fileKey/nodeId/branch/make）
 │       ├── args.rb                 # 命令行参数解析（裸参=url，--key=value 覆盖 ARGS，值自动 JSON 解析）
@@ -190,67 +190,67 @@ figma-bridge/
 - 远程：`use_remote = true`，并 `export FIGMA_OAUTH_TOKEN=...`（等价 Codex 的 `bearer_token_env_var`）；
 - 也可直接 `export FIGMA_MCP_URL=https://mcp.figma.com/mcp` 覆盖。
 
-**2. 运行命令**（v0.8+ 推荐新 CLI `bin/figma-bridge`，短子命令；旧 `bin/figma` 仍可用但会打印废弃警告）：
+**2. 运行命令**（v0.8+ 推荐新 CLI `bin/ruby-figma-bridge`，短子命令；旧 `bin/ruby-figma` 仍可用但会打印废弃警告）：
 ```bash
 # 新 CLI（v0.8+）
-./bin/figma-bridge list                 # 列出全部命令
-./bin/figma-bridge doctor --ping=true   # 环境自检
-./bin/figma-bridge brief "...?node-id=1-2" --out_dir=brief-out   # ★设计 brief
-./bin/figma-bridge lint "...?node-id=1-2" --out=lint.md          # 图层体检
-./bin/figma-bridge diff --design=a.png --render=b.png --out=diff.png  # 像素 diff
-./bin/figma-bridge write "..." --code_file=fix.js --with_kit=1 --confirm=true  # 写操作（确认门禁）
-./bin/figma-bridge version "..." --title="v2" --description="..."  # 存档
-./bin/figma-bridge snapshot "...?node-id=1-2"                     # 轮末快照
-./bin/figma-bridge sync "...?node-id=1-2" --deep=true             # 轮初差异同步
+./bin/ruby-figma-bridge list                 # 列出全部命令
+./bin/ruby-figma-bridge doctor --ping=true   # 环境自检
+./bin/ruby-figma-bridge brief "...?node-id=1-2" --out_dir=brief-out   # ★设计 brief
+./bin/ruby-figma-bridge lint "...?node-id=1-2" --out=lint.md          # 图层体检
+./bin/ruby-figma-bridge diff --design=a.png --render=b.png --out=diff.png  # 像素 diff
+./bin/ruby-figma-bridge write "..." --code_file=fix.js --with_kit=1 --confirm=true  # 写操作（确认门禁）
+./bin/ruby-figma-bridge version "..." --title="v2" --description="..."  # 存档
+./bin/ruby-figma-bridge snapshot "...?node-id=1-2"                     # 轮末快照
+./bin/ruby-figma-bridge sync "...?node-id=1-2" --deep=true             # 轮初差异同步
 
 # 也兼容完整脚本名（向后兼容）
-./bin/figma-bridge figma-doctor --ping=true
-./bin/figma-bridge figma-pages "https://www.figma.com/design/<fileKey>/<name>"
+./bin/ruby-figma-bridge figma-doctor --ping=true
+./bin/ruby-figma-bridge figma-pages "https://www.figma.com/design/<fileKey>/<name>"
 
 # 旧入口（已废弃，打印警告后转发）
 ruby bin/figma figma-doctor --ping=true
 ```
 参数规则：第一个裸参数 = url；`--key=value` 覆盖脚本里的 ARGS 键（`-` 会转成 `_`，值自动识别为数字/布尔/JSON）。
 
-**从 bin/figma 迁移到 bin/figma-bridge**（v0.8）：
+**从 bin/figma 迁移到 bin/ruby-figma-bridge**（v0.8）：
 | 旧用法 | 新用法 |
 |---|---|
-| `ruby bin/figma figma-doctor` | `./bin/figma-bridge doctor` |
-| `ruby bin/figma figma-brief <url>` | `./bin/figma-bridge brief <url>` |
-| `ruby bin/figma figma-lint <url>` | `./bin/figma-bridge lint <url>` |
-| `ruby bin/figma figma-diff --design=a --render=b` | `./bin/figma-bridge diff --design=a --render=b` |
-| `ruby bin/figma figma-write <url> --confirm=true` | `./bin/figma-bridge write <url> --confirm=true` |
-| `ruby bin/figma figma-version <url>` | `./bin/figma-bridge version <url>` |
-| `ruby bin/figma figma-snapshot <url>` | `./bin/figma-bridge snapshot <url>` |
-| `ruby bin/figma figma-sync <url>` | `./bin/figma-bridge sync <url>` |
-| `ruby bin/figma list` | `./bin/figma-bridge list` |
-未映射短名的命令（如 `figma-pages`、`figma-tokens`）仍可通过完整脚本名调用：`./bin/figma-bridge figma-pages <url>`。
+| `ruby bin/figma figma-doctor` | `./bin/ruby-figma-bridge doctor` |
+| `ruby bin/figma figma-brief <url>` | `./bin/ruby-figma-bridge brief <url>` |
+| `ruby bin/figma figma-lint <url>` | `./bin/ruby-figma-bridge lint <url>` |
+| `ruby bin/figma figma-diff --design=a --render=b` | `./bin/ruby-figma-bridge diff --design=a --render=b` |
+| `ruby bin/figma figma-write <url> --confirm=true` | `./bin/ruby-figma-bridge write <url> --confirm=true` |
+| `ruby bin/figma figma-version <url>` | `./bin/ruby-figma-bridge version <url>` |
+| `ruby bin/figma figma-snapshot <url>` | `./bin/ruby-figma-bridge snapshot <url>` |
+| `ruby bin/figma figma-sync <url>` | `./bin/ruby-figma-bridge sync <url>` |
+| `ruby bin/figma list` | `./bin/ruby-figma-bridge list` |
+未映射短名的命令（如 `figma-pages`、`figma-tokens`）仍可通过完整脚本名调用：`./bin/ruby-figma-bridge figma-pages <url>`。
 
 **2.5 设计还原度闭环**（对标 Codex "截图→代码→Playwright 多 viewport 对比→迭代" 的 loop）：
 ```bash
-./bin/figma-bridge brief "...?node-id=1-2" --out_dir=brief-out   # ★一条命令出开发 brief（design.png/asset-urls.txt/brief.json）
+./bin/ruby-figma-bridge brief "...?node-id=1-2" --out_dir=brief-out   # ★一条命令出开发 brief（design.png/asset-urls.txt/brief.json）
 # ...按 brief 里的 FIDELITY_CHECKLIST 用项目组件/tokens 实现...
-./bin/figma-bridge figma-screenshot "...?node-id=1-2" --out=design.png # 设计截图落地
+./bin/ruby-figma-bridge figma-screenshot "...?node-id=1-2" --out=design.png # 设计截图落地
 # 本地起服务，浏览器/Playwright 截渲染图 render.png（多断点各一张）
-./bin/figma-bridge diff --design=design.png --render=render.png --out=diff.png   # 单张像素 diff + 热力图
+./bin/ruby-figma-bridge diff --design=design.png --render=render.png --out=diff.png   # 单张像素 diff + 热力图
 # 或一次性多断点验收，生成 markdown 报告：
-./bin/figma-bridge figma-verify "..." --node_ids="1-2,5-6" --renders="desktop.png,mobile.png" --out=verify-report.md
+./bin/ruby-figma-bridge figma-verify "..." --node_ids="1-2,5-6" --renders="desktop.png,mobile.png" --out=verify-report.md
 # 按报告和热力图修复后重跑，直到不一致像素占比趋近 0
-./bin/figma-bridge write "..." --code_file=fix.js --with_kit=1 --description="修复" --confirm=true  # 改图（注入 JS_KIT）；写操作有确认门禁
-./bin/figma-bridge version "..." --title="v2" --description="..."                # 存档
-./bin/figma-bridge doctor --ping=true                                          # 环境自检（含 vips/vipsheader/配置/MCP 握手）
+./bin/ruby-figma-bridge write "..." --code_file=fix.js --with_kit=1 --description="修复" --confirm=true  # 改图（注入 JS_KIT）；写操作有确认门禁
+./bin/ruby-figma-bridge version "..." --title="v2" --description="..."                # 存档
+./bin/ruby-figma-bridge doctor --ping=true                                          # 环境自检（含 vips/vipsheader/配置/MCP 握手）
 ```
 **2.6 图层组织体检**（`docs/layer-organization.md` 规范的可执行化，v0.5 新增）：
 ```bash
-./bin/figma-bridge lint "...?node-id=809-2" --out=lint.md     # 连 MCP 体检结构树（R1-R8）
-./bin/figma-bridge lint --file=meta.xml --out=lint.md         # 离线模式：体检已保存的 metadata XML
-./bin/figma-bridge lint --file=meta.xml --strict=true         # CI 门禁：warn 升级 error，有 error 退出码 1
+./bin/ruby-figma-bridge lint "...?node-id=809-2" --out=lint.md     # 连 MCP 体检结构树（R1-R8）
+./bin/ruby-figma-bridge lint --file=meta.xml --out=lint.md         # 离线模式：体检已保存的 metadata XML
+./bin/ruby-figma-bridge lint --file=meta.xml --strict=true         # CI 门禁：warn 升级 error，有 error 退出码 1
 # 犬食报告见 docs/lint/lint-report-809-2.md
 ```
 **2.7 会话快照与同步**（v0.6，人机协作安全模型，SOP 第 8 节）：
 ```bash
-./bin/figma-bridge snapshot "...?node-id=809-2"                 # 轮末：存快照到 docs/snapshots/
-./bin/figma-bridge sync "...?node-id=809-2" --deep=true --out=sync.md  # 轮初：输出«人类修改报告»
+./bin/ruby-figma-bridge snapshot "...?node-id=809-2"                 # 轮末：存快照到 docs/snapshots/
+./bin/ruby-figma-bridge sync "...?node-id=809-2" --deep=true --out=sync.md  # 轮初：输出«人类修改报告»
 # 安全协议（报告强制附带）：检测到«应用到所有相关页面»类请求时先出报告请用户判断；
 # 铺展前必须询问«新建 frame（默认）还是覆盖原图»；未经确认禁止写操作；用户手动修改永不覆盖
 ```

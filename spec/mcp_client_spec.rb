@@ -93,7 +93,7 @@ class MockMcpServer
   end
 end
 
-RSpec.describe FigmaBridge::McpClient do
+RSpec.describe RubyFigmaBridge::McpClient do
   before(:each) do
     @server = MockMcpServer.new
     @client = described_class.new(url: "http://127.0.0.1:#{@server.port}/mcp",
@@ -134,7 +134,7 @@ RSpec.describe FigmaBridge::McpClient do
     end
 
     it "raises McpError for JSON-RPC error" do
-      expect { @client.send(:rpc, "no/such_method", {}) }.to raise_error(FigmaBridge::McpError)
+      expect { @client.send(:rpc, "no/such_method", {}) }.to raise_error(RubyFigmaBridge::McpError)
     end
   end
 
@@ -151,7 +151,7 @@ RSpec.describe FigmaBridge::McpClient do
 
     it "raises McpError with status for 401 non-JSON" do
       expect { @client.call_tool("unauthorized_tool", {}) }
-        .to raise_error(FigmaBridge::McpError) { |err|
+        .to raise_error(RubyFigmaBridge::McpError) { |err|
           expect(err.message).to include("401")
           expect(err.message).to include("Unauthorized")
           expect(err.message).not_to include("JSON::ParserError")
@@ -160,7 +160,7 @@ RSpec.describe FigmaBridge::McpClient do
 
     it "raises McpError with status for 500 HTML body" do
       expect { @client.call_tool("server_error_tool", {}) }
-        .to raise_error(FigmaBridge::McpError) { |err|
+        .to raise_error(RubyFigmaBridge::McpError) { |err|
           expect(err.message).to include("500")
           expect(err.message).to include("Internal Server Error")
         }
@@ -168,7 +168,7 @@ RSpec.describe FigmaBridge::McpClient do
 
     it "raises friendly McpError for 200 with invalid JSON" do
       expect { @client.call_tool("bad_json_tool", {}) }
-        .to raise_error(FigmaBridge::McpError) { |err|
+        .to raise_error(RubyFigmaBridge::McpError) { |err|
           expect(err.message).to include("不是合法 JSON")
         }
     end
@@ -182,11 +182,11 @@ RSpec.describe FigmaBridge::McpClient do
     it "can be overridden via environment variable" do
       begin
         ENV["MCP_PROTOCOL_VERSION"] = "2099-01-01"
-        load File.expand_path("../lib/figma_bridge/mcp_client.rb", __dir__)
+        load File.expand_path("../lib/ruby_figma_bridge/mcp_client.rb", __dir__)
         expect(described_class::PROTOCOL_VERSION).to eq("2099-01-01")
       ensure
         ENV.delete("MCP_PROTOCOL_VERSION")
-        load File.expand_path("../lib/figma_bridge/mcp_client.rb", __dir__)
+        load File.expand_path("../lib/ruby_figma_bridge/mcp_client.rb", __dir__)
       end
       expect(described_class::PROTOCOL_VERSION).to eq("2025-06-18")
     end

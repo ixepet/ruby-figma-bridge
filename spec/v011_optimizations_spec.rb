@@ -12,7 +12,7 @@ RSpec.describe "v0.11.0 优化" do
           <frame id="1:4" name="卡片C" x="20" y="460" width="362" height="164" />
         </frame>
       XML
-      report = FigmaBridge::LayerLint.lint_metadata(xml)
+      report = RubyFigmaBridge::LayerLint.lint_metadata(xml)
       r9 = report[:issues].select { |i| i.rule == "R9" }
       expect(r9.length).to eq(1)
       expect(r9[0].severity).to eq("info")
@@ -26,7 +26,7 @@ RSpec.describe "v0.11.0 优化" do
           <frame id="1:3" name="子B" x="20" y="280" width="362" height="164" />
         </frame>
       XML
-      report = FigmaBridge::LayerLint.lint_metadata(xml)
+      report = RubyFigmaBridge::LayerLint.lint_metadata(xml)
       r9 = report[:issues].select { |i| i.rule == "R9" }
       expect(r9).to be_empty
     end
@@ -39,7 +39,7 @@ RSpec.describe "v0.11.0 优化" do
           <frame id="1:4" name="子C" x="20" y="460" width="362" height="164" />
         </frame>
       XML
-      report = FigmaBridge::LayerLint.lint_metadata(xml)
+      report = RubyFigmaBridge::LayerLint.lint_metadata(xml)
       r9 = report[:issues].select { |i| i.rule == "R9" }
       expect(r9).to be_empty
     end
@@ -52,7 +52,7 @@ RSpec.describe "v0.11.0 优化" do
           <frame id="1:4" name="项C" x="460" y="20" width="164" height="362" />
         </frame>
       XML
-      report = FigmaBridge::LayerLint.lint_metadata(xml)
+      report = RubyFigmaBridge::LayerLint.lint_metadata(xml)
       r9 = report[:issues].select { |i| i.rule == "R9" }
       expect(r9.length).to eq(1)
     end
@@ -69,7 +69,7 @@ RSpec.describe "v0.11.0 优化" do
           </group>
         </canvas>
       XML
-      report = FigmaBridge::LayerLint.lint_metadata(xml)
+      report = RubyFigmaBridge::LayerLint.lint_metadata(xml)
       r10 = report[:issues].select { |i| i.rule == "R10" }
       expect(r10.length).to eq(1)
       expect(r10[0].severity).to eq("info")
@@ -85,7 +85,7 @@ RSpec.describe "v0.11.0 优化" do
           </group>
         </canvas>
       XML
-      report = FigmaBridge::LayerLint.lint_metadata(xml)
+      report = RubyFigmaBridge::LayerLint.lint_metadata(xml)
       r10 = report[:issues].select { |i| i.rule == "R10" }
       expect(r10).to be_empty
     end
@@ -97,7 +97,7 @@ RSpec.describe "v0.11.0 优化" do
           <frame id="1:3" name="子B" x="20" y="280" width="362" height="164" />
         </frame>
       XML
-      report = FigmaBridge::LayerLint.lint_metadata(xml)
+      report = RubyFigmaBridge::LayerLint.lint_metadata(xml)
       r10 = report[:issues].select { |i| i.rule == "R10" }
       expect(r10).to be_empty
     end
@@ -116,7 +116,7 @@ RSpec.describe "v0.11.0 优化" do
           "padding" => { "top" => 24, "right" => 24, "bottom" => 24, "left" => 24 }
         }]
       }
-      errors = FigmaBridge::Recipe.validate_schema(recipe)
+      errors = RubyFigmaBridge::Recipe.validate_schema(recipe)
       expect(errors).to be_empty
     end
 
@@ -125,7 +125,7 @@ RSpec.describe "v0.11.0 优化" do
         "schema_version" => "1",
         "ops" => [{ "op" => "set_auto_layout", "target" => "x", "direction" => "DIAGONAL" }]
       }
-      errors = FigmaBridge::Recipe.validate_schema(recipe)
+      errors = RubyFigmaBridge::Recipe.validate_schema(recipe)
       expect(errors.any? { |e| e[:field].include?("direction") }).to be_truthy
     end
 
@@ -134,7 +134,7 @@ RSpec.describe "v0.11.0 优化" do
         "schema_version" => "1",
         "ops" => [{ "op" => "set_padding", "target" => "卡片", "top" => 12, "left" => 16 }]
       }
-      errors = FigmaBridge::Recipe.validate_schema(recipe)
+      errors = RubyFigmaBridge::Recipe.validate_schema(recipe)
       expect(errors).to be_empty
     end
 
@@ -143,7 +143,7 @@ RSpec.describe "v0.11.0 优化" do
         "schema_version" => "1",
         "ops" => [{ "op" => "set_item_spacing", "target" => "列表", "spacing" => 8 }]
       }
-      errors = FigmaBridge::Recipe.validate_schema(recipe)
+      errors = RubyFigmaBridge::Recipe.validate_schema(recipe)
       expect(errors).to be_empty
     end
 
@@ -157,7 +157,7 @@ RSpec.describe "v0.11.0 优化" do
           "item_spacing" => 16
         }]
       }
-      js = FigmaBridge::Recipe.compile(recipe)
+      js = RubyFigmaBridge::Recipe.compile(recipe)
       expect(js).to include("layoutMode")
       expect(js).to include("VERTICAL")
       expect(js).to include("itemSpacing")
@@ -168,7 +168,7 @@ RSpec.describe "v0.11.0 优化" do
         "schema_version" => "1",
         "ops" => [{ "op" => "set_padding", "target" => "卡片", "top" => 12, "bottom" => 12 }]
       }
-      js = FigmaBridge::Recipe.compile(recipe)
+      js = RubyFigmaBridge::Recipe.compile(recipe)
       expect(js).to include("paddingTop")
       expect(js).to include("paddingBottom")
     end
@@ -178,7 +178,7 @@ RSpec.describe "v0.11.0 优化" do
         "schema_version" => "1",
         "ops" => [{ "op" => "set_item_spacing", "target" => "列表", "spacing" => 8 }]
       }
-      js = FigmaBridge::Recipe.compile(recipe)
+      js = RubyFigmaBridge::Recipe.compile(recipe)
       expect(js).to include("itemSpacing = 8")
     end
 
@@ -187,7 +187,7 @@ RSpec.describe "v0.11.0 优化" do
         "schema_version" => "1",
         "ops" => [{ "op" => "set_text", "target" => "按钮", "value" => "确定" }]
       }
-      js = FigmaBridge::Recipe.compile(recipe)
+      js = RubyFigmaBridge::Recipe.compile(recipe)
       expect(js).to include("console.warn")
       expect(js).not_to include("figma.notify")
     end
@@ -195,7 +195,7 @@ RSpec.describe "v0.11.0 优化" do
 
   # ---------- JS_KIT 新增函数（字符串匹配验证）----------
   describe "JS_KIT v0.11.0 新增函数" do
-    let(:js_kit) { FigmaBridge::JS_KIT }
+    let(:js_kit) { RubyFigmaBridge::JS_KIT }
 
     it "includes createAutoLayout helper" do
       expect(js_kit).to include("createAutoLayout")

@@ -5,7 +5,7 @@
 #       官方要求：代码里的图片/图标必须落到本地项目目录，不能引用 Figma 临时 URL。
 #       脚本会把返回的临时下载地址整理成 curl 命令，直接在有网终端执行即可落地。
 # @usage ruby scripts/figma-assets.rb  （下载命令写入 stdout，可重定向到文件执行）
-require_relative "../lib/figma_bridge"
+require_relative "../lib/ruby_figma_bridge"
 require "json"
 
 ARGS = {
@@ -31,9 +31,9 @@ def collect_urls(obj, out = [])
 end
 
 def main
-  target = FigmaBridge.resolve_target(ARGS["url"])
-  client = FigmaBridge.connect
-  figma = FigmaBridge::Figma.new(client, target[:file_key], description: "下载节点资产到本地项目")
+  target = RubyFigmaBridge.resolve_target(ARGS["url"])
+  client = RubyFigmaBridge.connect
+  figma = RubyFigmaBridge::Figma.new(client, target[:file_key], description: "下载节点资产到本地项目")
   assets = figma.download_assets(
     node_id: target[:node_id],
     default_format: ARGS["format"].to_s.empty? ? nil : ARGS["format"],
@@ -45,7 +45,7 @@ def main
   urls.each_with_index { |u, i| warn "curl -L -o asset-#{i}.bin '#{u}'" }
 end
 
-if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]
-  ARGS.merge!(FigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
+if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
+  ARGS.merge!(RubyFigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
   main
 end

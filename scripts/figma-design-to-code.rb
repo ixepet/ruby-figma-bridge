@@ -10,7 +10,7 @@
 #   6. get_interaction_context / get_motion_context（可选）原型交互与动效
 #   输出一份"实现 brief"；资产落地用 figma-assets。
 # @usage 修改 ARGS 后: ruby scripts/figma-design-to-code.rb
-require_relative "../lib/figma_bridge"
+require_relative "../lib/ruby_figma_bridge"
 require "json"
 
 ARGS = {
@@ -21,9 +21,9 @@ ARGS = {
 }
 
 def main
-  target = FigmaBridge.resolve_target(ARGS["url"])
-  client = FigmaBridge.connect
-  figma = FigmaBridge::Figma.new(client, target[:file_key],
+  target = RubyFigmaBridge.resolve_target(ARGS["url"])
+  client = RubyFigmaBridge.connect
+  figma = RubyFigmaBridge::Figma.new(client, target[:file_key],
                                   description: "design-to-code: 读取节点设计上下文，生成实现 brief")
 
   # 官方 skill 要求：调用 get_design_context 时带上 skillNames="figma-design-to-code"
@@ -49,18 +49,18 @@ def main
 
   variables = begin
     figma.get_variable_defs(node_id: target[:node_id])
-  rescue FigmaBridge::McpError => e
+  rescue RubyFigmaBridge::McpError => e
     { "skipped" => e.message }
   end
   code_connect = begin
     figma.get_code_connect_map(node_id: target[:node_id])
-  rescue FigmaBridge::McpError => e
+  rescue RubyFigmaBridge::McpError => e
     { "skipped" => e.message }
   end
   screenshot = figma.get_screenshot(node_id: target[:node_id], max_dimension: 2048)
   interactions = begin
     figma.get_interaction_context(node_id: target[:node_id], mode: "overview")
-  rescue FigmaBridge::McpError
+  rescue RubyFigmaBridge::McpError
     nil
   end
   motion = ARGS["with_motion"] ? (figma.get_motion_context(node_id: target[:node_id], recursive: true) rescue nil) : nil
@@ -78,12 +78,12 @@ def main
       "code_connect_map 命中的节点必须复用代码库已有组件，禁止新建原语",
       "图片/图标资产用 figma-assets 下载到本地，禁止在代码里写 Figma 临时 URL",
       "实现完成后用 figma-verify（多断点截图 + vips 像素 diff）做还原度验收，迭代到趋近 0"
-    ] + FigmaBridge::FIDELITY_CHECKLIST
+    ] + RubyFigmaBridge::FIDELITY_CHECKLIST
   }
   puts JSON.pretty_generate(brief)
 end
 
-if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]
-  ARGS.merge!(FigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
+if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
+  ARGS.merge!(RubyFigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
   main
 end

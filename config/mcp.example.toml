@@ -34,7 +34,7 @@ bearer_token_env_var = "FIGMA_OAUTH_TOKEN"  # 对应 codex 的 bearer_token_env_
 env_override = "FIGMA_MCP_URL"                # 环境变量可整体覆盖 url
 
 [mcp_servers.figma.client_info]
-name = "figma-bridge"
+name = "ruby-figma-bridge"
 version = "0.8.0"
 
 [defaults.screenshot]

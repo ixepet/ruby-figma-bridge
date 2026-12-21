@@ -4,7 +4,7 @@
 
 $LOAD_PATH.unshift File.expand_path("../lib", __dir__)
 
-require "figma_bridge"
+require "ruby_figma_bridge"
 
 RSpec.configure do |config|
   config.expect_with :rspec do |expectations|

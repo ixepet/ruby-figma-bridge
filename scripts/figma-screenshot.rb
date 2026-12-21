@@ -4,7 +4,7 @@
 # @desc 高清截图某节点（get_screenshot），用于"实现后 vs 设计稿"的视觉对比闭环。
 #       默认 enableBase64Response=true：把 base64 写入本地 PNG 文件（沙箱/无 curl 场景直接可用）。
 # @usage ruby scripts/figma-screenshot.rb
-require_relative "../lib/figma_bridge"
+require_relative "../lib/ruby_figma_bridge"
 require "json"
 require "base64"
 
@@ -30,9 +30,9 @@ def find_base64(obj)
 end
 
 def main
-  target = FigmaBridge.resolve_target(ARGS["url"])
-  client = FigmaBridge.connect
-  figma = FigmaBridge::Figma.new(client, target[:file_key], description: "截取节点高清图用于视觉对比")
+  target = RubyFigmaBridge.resolve_target(ARGS["url"])
+  client = RubyFigmaBridge.connect
+  figma = RubyFigmaBridge::Figma.new(client, target[:file_key], description: "截取节点高清图用于视觉对比")
   shot = figma.get_screenshot(node_id: target[:node_id],
                               max_dimension: ARGS["max_dimension"],
                               contents_only: ARGS["contents_only"],
@@ -47,7 +47,7 @@ def main
   puts JSON.pretty_generate({ target: target, screenshot: shot })
 end
 
-if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]
-  ARGS.merge!(FigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
+if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
+  ARGS.merge!(RubyFigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
   main
 end

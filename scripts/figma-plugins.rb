@@ -3,10 +3,10 @@
 # @command figma-plugins
 # @desc 生成式插件（generative plugin）账号库管理：list / get / create / update。
 #       生成式插件是"能修改画布的可运行工具"（区别于 shader）。脚手架创建后用 update 替换 code.ts/ui.html。
-# @usage ruby bin/figma figma-plugins --cmd=list
-#        ruby bin/figma figma-plugins --cmd=create --name="批量重命名" --desc="…"
-#        ruby bin/figma figma-plugins --cmd=update --id=<id> --code_ts=./code.ts --commit_message="…"
-require_relative "../lib/figma_bridge"
+# @usage ruby bin/ruby-figma figma-plugins --cmd=list
+#        ruby bin/ruby-figma figma-plugins --cmd=create --name="批量重命名" --desc="…"
+#        ruby bin/ruby-figma figma-plugins --cmd=update --id=<id> --code_ts=./code.ts --commit_message="…"
+require_relative "../lib/ruby_figma_bridge"
 require "json"
 
 ARGS = {
@@ -21,10 +21,10 @@ ARGS = {
 }
 
 def main
-  client = FigmaBridge.connect
+  client = RubyFigmaBridge.connect
   plan_key = ARGS["plan_key"].to_s
-  plan_key = FigmaBridge.default_plan_key(client) if plan_key.empty?
-  figma = FigmaBridge::Figma.new(client, "")
+  plan_key = RubyFigmaBridge.default_plan_key(client) if plan_key.empty?
+  figma = RubyFigmaBridge::Figma.new(client, "")
   res =
     case ARGS["cmd"]
     when "list"   then figma.list_generative_plugins(plan_key: plan_key)
@@ -42,7 +42,7 @@ def main
   puts JSON.pretty_generate({ plan_key: plan_key, result: res })
 end
 
-if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]
-  ARGS.merge!(FigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
+if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
+  ARGS.merge!(RubyFigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
   main
 end

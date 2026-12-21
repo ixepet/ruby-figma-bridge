@@ -7,16 +7,16 @@
 
 | Code | 描述 | 默认 next_action |
 |---|---|---|
-| `CONFIG_NOT_FOUND` | 未找到配置文件 | `run figma-bridge doctor --json` |
-| `CONFIG_INVALID` | 配置文件格式错误 | `run figma-bridge doctor --json` |
-| `MCP_CONNECT_FAILED` | MCP 连接失败 | `run figma-bridge doctor --ping=true` |
-| `MCP_PROTOCOL_ERROR` | MCP 协议错误 | `run figma-bridge doctor --json` |
+| `CONFIG_NOT_FOUND` | 未找到配置文件 | `run ruby-figma-bridge doctor --json` |
+| `CONFIG_INVALID` | 配置文件格式错误 | `run ruby-figma-bridge doctor --json` |
+| `MCP_CONNECT_FAILED` | MCP 连接失败 | `run ruby-figma-bridge doctor --ping=true` |
+| `MCP_PROTOCOL_ERROR` | MCP 协议错误 | `run ruby-figma-bridge doctor --json` |
 
 ## 参数/输入
 
 | Code | 描述 | 默认 next_action |
 |---|---|---|
-| `INVALID_ARGS` | 参数错误 | `run figma-bridge help` |
+| `INVALID_ARGS` | 参数错误 | `run ruby-figma-bridge help` |
 | `URL_PARSE_ERROR` | Figma URL 解析失败 | 检查 URL 格式 |
 | `FILE_NOT_FOUND` | 文件不存在 | 检查文件路径 |
 
@@ -64,5 +64,5 @@
 
 | Code | 描述 | 默认 next_action |
 |---|---|---|
-| `INTERNAL_ERROR` | 内部错误 | `run figma-bridge doctor --json` |
+| `INTERNAL_ERROR` | 内部错误 | `run ruby-figma-bridge doctor --json` |
 | `NOT_IMPLEMENTED` | 功能尚未实现 | 查看 CHANGELOG |

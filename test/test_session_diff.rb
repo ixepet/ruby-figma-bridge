@@ -1,10 +1,10 @@
 # test/test_session_diff.rb — 会话快照差异引擎测试：ID 匹配/增删改/重建配对/浮点容差/报告协议块。
 # 运行: ruby test/test_session_diff.rb
 require "minitest/autorun"
-require_relative "../lib/figma_bridge"
+require_relative "../lib/ruby_figma_bridge"
 
 class TestSessionDiff < Minitest::Test
-  Diff = FigmaBridge::SessionDiff
+  Diff = RubyFigmaBridge::SessionDiff
 
   OLD_XML = <<~XML
     <canvas id="0:1" name="页面" x="0" y="0" width="0" height="0">

@@ -5,7 +5,7 @@
 require "minitest/autorun"
 require "socket"
 require "json"
-require_relative "../lib/figma_bridge/mcp_client"
+require_relative "../lib/ruby_figma_bridge/mcp_client"
 
 class MockMcpServer
   attr_reader :port, :requests
@@ -99,7 +99,7 @@ end
 class TestMcpClient < Minitest::Test
   def setup
     @server = MockMcpServer.new
-    @client = FigmaBridge::McpClient.new(url: "http://127.0.0.1:#{@server.port}/mcp",
+    @client = RubyFigmaBridge::McpClient.new(url: "http://127.0.0.1:#{@server.port}/mcp",
                                          bearer_token: "TEST_TOKEN")
   end
 
@@ -119,7 +119,7 @@ class TestMcpClient < Minitest::Test
   def test_tools_call_sends_session_id_and_unwraps
     @client.connect!
     result = @client.call_tool("get_design_context", "fileKey" => "K", "nodeId" => "1:2")
-    data = FigmaBridge::McpClient.unwrap(result)
+    data = RubyFigmaBridge::McpClient.unwrap(result)
     assert_equal({ "fileKey" => "K", "nodeId" => "1:2" }, data["echo"])
     assert_equal "mock-session-abc", data["session_seen"]
   end
@@ -133,17 +133,17 @@ class TestMcpClient < Minitest::Test
   def test_sse_response_parsed
     @client.connect!
     result = @client.call_tool("sse_tool", {})
-    assert_equal({ "ok" => true }, FigmaBridge::McpClient.unwrap(result))
+    assert_equal({ "ok" => true }, RubyFigmaBridge::McpClient.unwrap(result))
   end
 
   def test_error_raises_mcp_error
     @client.connect!
-    assert_raises(FigmaBridge::McpError) { @client.send(:rpc, "no/such_method", {}) }
+    assert_raises(RubyFigmaBridge::McpError) { @client.send(:rpc, "no/such_method", {}) }
   end
 
   def test_http_401_non_json_raises_mcp_error_with_status
     @client.connect!
-    err = assert_raises(FigmaBridge::McpError) { @client.call_tool("unauthorized_tool", {}) }
+    err = assert_raises(RubyFigmaBridge::McpError) { @client.call_tool("unauthorized_tool", {}) }
     assert_includes err.message, "401"
     assert_includes err.message, "Unauthorized"
     refute_includes err.message, "JSON::ParserError"
@@ -151,14 +151,14 @@ class TestMcpClient < Minitest::Test
 
   def test_http_500_html_body_raises_mcp_error_with_status
     @client.connect!
-    err = assert_raises(FigmaBridge::McpError) { @client.call_tool("server_error_tool", {}) }
+    err = assert_raises(RubyFigmaBridge::McpError) { @client.call_tool("server_error_tool", {}) }
     assert_includes err.message, "500"
     assert_includes err.message, "Internal Server Error"
   end
 
   def test_200_with_invalid_json_raises_friendly_mcp_error
     @client.connect!
-    err = assert_raises(FigmaBridge::McpError) { @client.call_tool("bad_json_tool", {}) }
+    err = assert_raises(RubyFigmaBridge::McpError) { @client.call_tool("bad_json_tool", {}) }
     assert_includes err.message, "不是合法 JSON"
   end
 
@@ -167,12 +167,12 @@ class TestMcpClient < Minitest::Test
       ENV["MCP_PROTOCOL_VERSION"] = "2099-01-01"
       # PROTOCOL_VERSION 在类加载时读取环境变量，需重新加载类常量验证：
       # 直接验证常量读取逻辑（load 会重新执行类定义）
-      load File.expand_path("../lib/figma_bridge/mcp_client.rb", __dir__)
-      assert_equal "2099-01-01", FigmaBridge::McpClient::PROTOCOL_VERSION
+      load File.expand_path("../lib/ruby_figma_bridge/mcp_client.rb", __dir__)
+      assert_equal "2099-01-01", RubyFigmaBridge::McpClient::PROTOCOL_VERSION
     ensure
       ENV.delete("MCP_PROTOCOL_VERSION")
-      load File.expand_path("../lib/figma_bridge/mcp_client.rb", __dir__)
+      load File.expand_path("../lib/ruby_figma_bridge/mcp_client.rb", __dir__)
     end
-    assert_equal "2025-06-18", FigmaBridge::McpClient::PROTOCOL_VERSION
+    assert_equal "2025-06-18", RubyFigmaBridge::McpClient::PROTOCOL_VERSION
   end
 end

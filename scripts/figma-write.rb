@@ -5,10 +5,10 @@
 #       （新建/修改设计、建变量、修 auto-layout、加 annotation、同步代码到 Figma 等）。
 #       注意：Inter 字体用 "Semi Bold"/"Extra Bold"（带空格）；切页必须 await figma.setCurrentPageAsync(page)。
 # @usage 修改 ARGS 后: ruby scripts/figma-write.rb
-#        或 CLI: ruby bin/figma figma-write "<url>" --code_file=fix.js --with_kit=true --confirm=true
+#        或 CLI: ruby bin/ruby-figma figma-write "<url>" --code_file=fix.js --with_kit=true --confirm=true
 #        写操作安全门禁（v0.6 安全模型）：必须显式 --confirm=true 才会执行，
 #        代表«用户已确认本次写操作»；未经确认禁止写 Figma，用户手动修改永不覆盖。
-require_relative "../lib/figma_bridge"
+require_relative "../lib/ruby_figma_bridge"
 require "json"
 
 ARGS = {
@@ -25,7 +25,7 @@ ARGS = {
   "code_file" => "",   # 外部 .js 文件路径，优先于 code
   "recipe" => "",      # ★ Phase 9: 声明式 recipe 文件（.json/.toml），优先于 code/code_file
   "dry_run" => false,  # ★ Phase 9: true 时只编译预览，不写 Figma
-  "with_kit" => false,  # true 时自动前置 FigmaBridge::JS_KIT（字体回退/坐标校正/遮盖文字/变量绑定等久经考验的辅助函数）
+  "with_kit" => false,  # true 时自动前置 RubyFigmaBridge::JS_KIT（字体回退/坐标校正/遮盖文字/变量绑定等久经考验的辅助函数）
   "confirm" => false,   # 写操作确认门禁：必须显式 --confirm=true 才执行
   "json" => false       # ★ Phase 10: 输出状态机 JSON 格式
 }
@@ -40,16 +40,16 @@ def main
     abort <<~MSG
       figma-write 是写操作，已启用确认门禁（v0.6 安全模型）。
       请在用户明确确认本次写操作后，带 --confirm=true 重跑：
-        ruby bin/figma figma-write "<url>" --code_file=fix.js --with_kit=true --confirm=true
+        ruby bin/ruby-figma figma-write "<url>" --code_file=fix.js --with_kit=true --confirm=true
       安全协议：用户手动修改永不覆盖；如涉及«应用到所有相关页面»，先跑 figma-sync 出报告并询问«新建 frame 还是覆盖原图»。
     MSG
   end
-  p = FigmaBridge.parse_figma_url(ARGS["url"])
+  p = RubyFigmaBridge.parse_figma_url(ARGS["url"])
   code = ARGS["code"].to_s
   code = File.read(ARGS["code_file"]) if ARGS["code_file"].to_s != ""
-  code = FigmaBridge::JS_KIT + "\n" + code if ARGS["with_kit"] == true
-  client = FigmaBridge.connect
-  figma = FigmaBridge::Figma.new(client, p.file_key, description: "figma-use 写操作: #{ARGS['description']}")
+  code = RubyFigmaBridge::JS_KIT + "\n" + code if ARGS["with_kit"] == true
+  client = RubyFigmaBridge.connect
+  figma = RubyFigmaBridge::Figma.new(client, p.file_key, description: "figma-use 写操作: #{ARGS['description']}")
   result = figma.use_figma(code: code, description: ARGS["description"])
   puts JSON.pretty_generate({ file_key: p.file_key, result: result })
 end
@@ -60,13 +60,13 @@ def main_recipe
 
   begin
     # Step 1: 加载 recipe（按扩展名分发 JSON/TOML）
-    data = FigmaBridge::Recipe.load_file(recipe_path)
+    data = RubyFigmaBridge::Recipe.load_file(recipe_path)
 
     # Step 2: Schema 校验（shape 层）
-    errors = FigmaBridge::Recipe.validate_schema(data)
+    errors = RubyFigmaBridge::Recipe.validate_schema(data)
     if errors.any?
       first = errors.first
-      result = FigmaBridge::Status.blocked(
+      result = RubyFigmaBridge::Status.blocked(
         code: "SCHEMA_INVALID",
         message: "Recipe 校验失败: #{first[:message]}",
         next_action: "fix field #{first[:field]} (rule: #{first[:rule]}) and retry",
@@ -79,7 +79,7 @@ def main_recipe
 
     # Step 3: dry_run 预览（不写 Figma）
     if ARGS["dry_run"] == true
-      result = FigmaBridge::Recipe.dry_run(data)
+      result = RubyFigmaBridge::Recipe.dry_run(data)
       if ARGS["json"]
         puts JSON.pretty_generate(result)
       else
@@ -95,7 +95,7 @@ def main_recipe
 
     # Step 4: 写入需要确认门禁
     unless ARGS["confirm"] == true
-      result = FigmaBridge::Status.needs_confirm(
+      result = RubyFigmaBridge::Status.needs_confirm(
         code: "WRITE_NOT_CONFIRMED",
         message: "Recipe 写操作需要用户确认",
         next_action: "rerun with --confirm=true after user confirmation"
@@ -105,15 +105,15 @@ def main_recipe
     end
 
     # Step 5: 编译并写入
-    code = FigmaBridge::Recipe.compile(data)
-    code = FigmaBridge::JS_KIT + "\n" + code if ARGS["with_kit"] == true
+    code = RubyFigmaBridge::Recipe.compile(data)
+    code = RubyFigmaBridge::JS_KIT + "\n" + code if ARGS["with_kit"] == true
 
-    p = FigmaBridge.parse_figma_url(ARGS["url"])
-    client = FigmaBridge.connect
-    figma = FigmaBridge::Figma.new(client, p.file_key, description: "recipe 写操作: #{recipe_path}")
+    p = RubyFigmaBridge.parse_figma_url(ARGS["url"])
+    client = RubyFigmaBridge.connect
+    figma = RubyFigmaBridge::Figma.new(client, p.file_key, description: "recipe 写操作: #{recipe_path}")
     result = figma.use_figma(code: code, description: "recipe: #{recipe_path}")
 
-    status = FigmaBridge::Status.done(
+    status = RubyFigmaBridge::Status.done(
       code: "RECIPE_APPLIED",
       message: "Recipe 已应用（#{data['ops'].length} 个操作）",
       evidence: [],
@@ -121,14 +121,14 @@ def main_recipe
       result: result
     )
     puts JSON.pretty_generate(ARGS["json"] ? status : { file_key: p.file_key, result: result })
-  rescue FigmaBridge::McpError => e
-    status = FigmaBridge::Status.blocked(code: "RECIPE_ERROR", message: e.message)
+  rescue RubyFigmaBridge::McpError => e
+    status = RubyFigmaBridge::Status.blocked(code: "RECIPE_ERROR", message: e.message)
     puts JSON.pretty_generate(status) if ARGS["json"]
     abort e.message
   end
 end
 
-if __FILE__ == $PROGRAM_NAME || ENV["FIGMA_BRIDGE_CLI"]
-  ARGS.merge!(FigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
+if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
+  ARGS.merge!(RubyFigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
   main
 end
