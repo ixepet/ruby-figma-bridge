@@ -87,6 +87,32 @@ Figma 中 children 数组顺序即渲染顺序，后挂载的在上层：
 4. 遮罩/toast/遮盖块是否位于结构树最上层；
 5. 弹窗页背景是否为列表页的整帧 clone（而非手工重绘，避免漂移）。
 
+## 8.1 Auto Layout 与 Frame 管理规范（v0.11.0 新增，对齐官方最佳实践）
+
+### Auto Layout 使用原则（官方文档）
+- **布局容器优先使用 auto layout**：有结构化子节点关系（堆叠/并排/对齐/间距）的容器应使用 auto layout，而非绝对定位
+- **R9 规则**：frame 有 3+ 同类型子节点且对齐排列时，lint 会提示建议使用 auto layout（info 级别）
+- **关键 API 顺序**：先 `resize()` 再设 `primaryAxisSizingMode/counterAxisSizingMode`（resize 会静默重置为 FIXED）
+- **FILL/HUG 前提**：子节点的 `layoutSizingHorizontal/Vertical = FILL/HUG` 仅在父节点是 auto-layout 时有效
+- **绝对定位**：auto-layout 内子节点需先设 `layoutPositioning = "ABSOLUTE"` 才能自由设置 x/y
+
+### Frame vs Group vs Section（官方文档）
+| 特性 | Group | Frame | Section |
+|---|---|---|---|
+| Auto Layout | ❌ | ✅ | ❌ |
+| 填充/描边/效果 | ❌ | ✅ | ❌ |
+| 裁剪 | ❌ | ✅ | ❌ |
+| 原型交互 | ❌ | ✅ | ❌ |
+| 嵌套 | ✅ | ✅ | ❌（仅顶层） |
+| 适用场景 | 临时分组变换 | UI 容器/屏幕/组件 | 文件组织/流程梳理 |
+
+- **R10 规则**：group 节点名字暗示容器职责（card/container/list 等）且有 2+ 子节点时，lint 会提示建议改用 frame（info 级别）
+
+### 命名规范（官方文档）
+- 组件使用 PascalCase（如 `CardContainer`、`CTA_Button`）
+- 图层使用清晰语义化命名，避免默认名（`Frame1268`、`Group5`）
+- 可配合 annotations 和 dev resources 说明难以视觉传达的行为
+
 命名识别说明（v0.7）：lint 规则同时识别中英文命名——遮罩/mask/dim/overlay、toast、背景/bg/background、弹窗/modal；分区前缀 `NN_` 无语言要求。其余自定义命名不保证被 R4/R5/R6 识别，建议沿用上述别名。
 
 ## 9. 规范清理轮标准闭环（v5 验证有效）

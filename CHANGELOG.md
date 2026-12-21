@@ -1,5 +1,49 @@
 # CHANGELOG
 
+## v0.11.0 — Figma 官方最佳实践对齐（图层/自动布局/Frame 管理调研优化）
+
+> 调研来源：Figma 官方 Plugin API 文档、figma/mcp-server-guide（figma-use SKILL.md + gotchas.md + plugin-api-patterns.md）、OpenAI plugins figma skill、「Structure your Figma file for better code」官方开发者文档。
+
+### JS_KIT 新增（对齐官方 plugin-api-patterns）
+- **`createAutoLayout(direction, name)`**：官方推荐的布局容器创建方式（替代 createFrame）
+- **`configAutoLayout(frame, opts)`**：安全配置 auto-layout 属性，内置「先 resize 再设 sizing modes」正确顺序
+- **`absPos(node, x, y)`**：auto-layout 内绝对定位（layoutPositioning: "ABSOLUTE"）
+- **`setSizing(node, horizontal, vertical)`**：安全设置 FILL/HUG（检查父节点是否为 auto-layout）
+- **`collectIds(created, mutated)`**：返回受影响节点 ID（官方模式：调用间无状态持久化）
+- **`isType/isFrame/hasLayout`**：节点类型检查（官方 gotchas：访问属性前检查类型）
+- **`switchPage(pageName)`**：安全页面切换（官方：每次调用只切一次页面）
+- **`placeAt(node, x, y)`**：处理 create*() 默认 (0,0) 堆叠问题
+
+### Recipe 编译器新增 auto-layout ops
+- **`set_auto_layout`**：direction/item_spacing/padding/primary_sizing/counter_sizing
+- **`set_padding`**：top/right/bottom/left
+- **`set_item_spacing`**：spacing
+- **修复**：编译产物中 `figma.notify` 改为 `console.warn + throw`（官方：MCP 上下文中 figma.notify 不存在）
+- **schema 更新**：recipe-v1.json 新增 3 个 op 及配套字段
+
+### Layer Lint 新增 R9/R10 规则
+- **R9 (auto-layout 建议, info)**：frame 有 3+ 同类型子节点且对齐排列时，建议使用 auto layout（官方最佳实践）
+- **R10 (group vs frame, info)**：group 节点名字暗示容器职责（card/container/list 等）且有 2+ 子节点时，建议改用 frame
+
+### Heuristics 新增官方 pitfalls（9 条）
+- `resize_before_sizing_modes`：resize 会静默重置 sizing modes 为 FIXED
+- `create_at_origin_stacking`：create*() 默认放在 (0,0)
+- `page_switch_once_per_call`：每次 use_figma 只切一次页面
+- `fill_hug_requires_auto_layout_parent`：FILL/HUG 要求父节点是 auto-layout
+- `append_before_sizing`：先 appendChild 再设 FILL/HUG
+- `notify_not_in_mcp`：figma.notify 在 MCP 上下文中不存在
+- `node_type_check`：访问属性前检查节点类型
+- `return_node_ids`：必须返回受影响的节点 ID
+- `layout_positioning_absolute`：auto-layout 内绝对定位需 layoutPositioning
+- `stretch_requires_fixed_axis`：STRETCH 要求对应轴为 FIXED
+
+### Brief v2 增强
+- 从 metadata XML 属性中提取 auto-layout 信息（layoutMode/itemSpacing/padding/sizing modes）
+
+### 测试
+- RSpec：**183 examples 全绿**（10 个 spec 文件，新增 v011_optimizations_spec.rb 24 examples）
+- minitest：**103 runs 全绿**
+
 ## v0.10.0 — Phase 7-12 + 第三篇 + 第四篇 + 附篇（剩余全部阶段完成）
 
 ### Phase 10：状态机 JSON（地基）

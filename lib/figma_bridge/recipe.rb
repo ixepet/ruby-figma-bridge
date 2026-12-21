@@ -22,7 +22,7 @@ require "json"
 
 module FigmaBridge
   module Recipe
-    SUPPORTED_OPS = %w[set_text set_fill move resize cover_text clear_text clear_fill].freeze
+    SUPPORTED_OPS = %w[set_text set_fill move resize cover_text clear_text clear_fill set_auto_layout set_padding set_item_spacing].freeze
     SUPPORTED_EXTENSIONS = %w[.json .toml].freeze
 
     # --- 输入加载（按扩展名分发，不做内容嗅探）---
@@ -162,6 +162,20 @@ module FigmaBridge
       when "clear_fill"
         validate_required(op, "target", prefix, errors)
         check_unknown_fields(op, %w[op target], prefix, errors)
+      when "set_auto_layout"
+        validate_required(op, "target", prefix, errors)
+        validate_required(op, "direction", prefix, errors)
+        unless %w[HORIZONTAL VERTICAL].include?(op["direction"])
+          errors << { field: "#{prefix}/direction", rule: "enum", message: "direction 必须是 HORIZONTAL 或 VERTICAL" }
+        end
+        check_unknown_fields(op, %w[op target direction item_spacing padding primary_sizing counter_sizing], prefix, errors)
+      when "set_padding"
+        validate_required(op, "target", prefix, errors)
+        check_unknown_fields(op, %w[op target top right bottom left], prefix, errors)
+      when "set_item_spacing"
+        validate_required(op, "target", prefix, errors)
+        validate_required(op, "spacing", prefix, errors)
+        check_unknown_fields(op, %w[op target spacing], prefix, errors)
       end
 
       errors
@@ -210,8 +224,9 @@ module FigmaBridge
       op_name = op["op"]
 
       # target 解析：限定在当前 page，防止越权
+      # 注意：MCP 上下文中 figma.notify 不存在，用 console.warn + throw 替代
       lines << "const target_#{index} = findNodeByPath(#{target.inspect});"
-      lines << "if (!target_#{index}) { figma.notify('Target not found: #{target}'); return; }"
+      lines << "if (!target_#{index}) { console.warn('Target not found: #{target}'); throw new Error('Target not found: #{target}'); }"
 
       case op_name
       when "set_text"
@@ -229,6 +244,26 @@ module FigmaBridge
         lines << "await setTextContent(target_#{index}, '');"
       when "clear_fill"
         lines << "target_#{index}.fills = [];"
+      when "set_auto_layout"
+        lines << "// 官方模式：先 resize 再设 sizing modes（resize 会重置为 FIXED）"
+        lines << "target_#{index}.layoutMode = #{op['direction'].inspect};"
+        lines << "target_#{index}.itemSpacing = #{op['item_spacing'].to_f};" if op["item_spacing"]
+        if op["padding"]
+          pad = op["padding"]
+          lines << "target_#{index}.paddingTop = #{pad['top'] || pad[:top] || 0};"
+          lines << "target_#{index}.paddingRight = #{pad['right'] || pad[:right] || 0};"
+          lines << "target_#{index}.paddingBottom = #{pad['bottom'] || pad[:bottom] || 0};"
+          lines << "target_#{index}.paddingLeft = #{pad['left'] || pad[:left] || 0};"
+        end
+        lines << "target_#{index}.primaryAxisSizingMode = #{op['primary_sizing'].inspect};" if op["primary_sizing"]
+        lines << "target_#{index}.counterAxisSizingMode = #{op['counter_sizing'].inspect};" if op["counter_sizing"]
+      when "set_padding"
+        lines << "target_#{index}.paddingTop = #{op['top'].to_f};" if op["top"]
+        lines << "target_#{index}.paddingRight = #{op['right'].to_f};" if op["right"]
+        lines << "target_#{index}.paddingBottom = #{op['bottom'].to_f};" if op["bottom"]
+        lines << "target_#{index}.paddingLeft = #{op['left'].to_f};" if op["left"]
+      when "set_item_spacing"
+        lines << "target_#{index}.itemSpacing = #{op['spacing'].to_f};"
       end
 
       lines

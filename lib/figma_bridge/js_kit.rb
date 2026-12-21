@@ -96,6 +96,109 @@ module FigmaBridge
         parent.appendChild(t);
         return t;
       },
+      // ===== 以下为 v0.11.0 新增：对齐 Figma 官方 figma-use 最佳实践 =====
+      // 官方文档：https://github.com/figma/mcp-server-guide/blob/main/skills/figma-use/references/plugin-api-patterns.md
+
+      // 节点类型检查（官方 gotchas：访问属性前必须检查类型，否则 TypeError）
+      isType(n, type) { return n && n.type === type; },
+      isFrame(n) { return n && (n.type === "FRAME" || n.type === "COMPONENT" || n.type === "INSTANCE"); },
+      hasLayout(n) { return n && "layoutMode" in n && n.layoutMode !== "NONE"; },
+
+      // 官方推荐：布局容器优先用 createAutoLayout 而非 createFrame
+      // 关键顺序（官方 plugin-api-patterns）：
+      //   1. createAutoLayout（默认 HORIZONTAL，双轴 HUG）
+      //   2. 先 resize() 再设 sizing modes（resize 会静默重置为 FIXED）
+      //   3. 先 appendChild 到父节点，再设 FILL/HUG（否则报错）
+      createAutoLayout(direction, name) {
+        const f = figma.createAutoLayout(direction === "VERTICAL" ? "VERTICAL" : "HORIZONTAL");
+        if (name) f.name = name;
+        return f;
+      },
+
+      // 设置 auto-layout 属性的安全封装（先 resize 再设 sizing mode）
+      // opts: { width, height, direction, itemSpacing, padding, primarySizing, counterSizing, primaryAlign, counterAlign }
+      configAutoLayout(frame, opts) {
+        if (!FB.hasLayout(frame)) {
+          try { console.warn("FB.configAutoLayout: 节点不是 auto-layout frame: " + frame.name); } catch (e) {}
+          return frame;
+        }
+        const o = opts || {};
+        // 关键：先 resize（会重置 sizing modes），再设 sizing modes
+        if (o.width !== undefined || o.height !== undefined) {
+          frame.resize(o.width !== undefined ? o.width : frame.width,
+                       o.height !== undefined ? o.height : frame.height);
+        }
+        if (o.direction) frame.layoutMode = o.direction;
+        if (o.itemSpacing !== undefined) frame.itemSpacing = o.itemSpacing;
+        if (o.padding !== undefined) {
+          const p = typeof o.padding === "number" ? { top: o.padding, right: o.padding, bottom: o.padding, left: o.padding } : o.padding;
+          if (p.top !== undefined) frame.paddingTop = p.top;
+          if (p.right !== undefined) frame.paddingRight = p.right;
+          if (p.bottom !== undefined) frame.paddingBottom = p.bottom;
+          if (p.left !== undefined) frame.paddingLeft = p.left;
+        }
+        // sizing modes 放在 resize 之后设置
+        if (o.primarySizing) frame.primaryAxisSizingMode = o.primarySizing;
+        if (o.counterSizing) frame.counterAxisSizingMode = o.counterSizing;
+        if (o.primaryAlign) frame.primaryAxisAlignItems = o.primaryAlign;
+        if (o.counterAlign) frame.counterAxisAlignItems = o.counterAlign;
+        return frame;
+      },
+
+      // 将子节点设为绝对定位（排除出 auto-layout 流，类似 CSS position: absolute）
+      // 官方：layoutPositioning: "ABSOLUTE" 后才能设 x/y 和 constraints
+      absPos(node, x, y) {
+        if (!FB.hasLayout(node.parent)) {
+          try { console.warn("FB.absPos: 父节点不是 auto-layout，直接设 x/y 即可: " + node.name); } catch (e) {}
+          node.x = x; node.y = y;
+          return node;
+        }
+        node.layoutPositioning = "ABSOLUTE";
+        node.x = x; node.y = y;
+        return node;
+      },
+
+      // 安全设置子节点的 layoutSizing（FILL/HUG 前提：父节点必须是 auto-layout）
+      // 官方：FILL/HUG 仅在父节点是 auto-layout 时有效
+      setSizing(node, horizontal, vertical) {
+        if (!FB.hasLayout(node.parent)) {
+          try { console.warn("FB.setSizing: 父节点不是 auto-layout，FILL/HUG 不生效: " + node.name); } catch (e) {}
+          return node;
+        }
+        if (horizontal) node.layoutSizingHorizontal = horizontal;
+        if (vertical) node.layoutSizingVertical = vertical;
+        return node;
+      },
+
+      // 收集受影响的节点 ID（官方模式：use_figma 调用间无状态持久化，必须返回 ID 供后续引用）
+      // 用法：在脚本末尾 return FB.collectIds(created, mutated)
+      collectIds(created, mutated) {
+        return {
+          createdNodeIds: (created || []).map(n => n && n.id).filter(Boolean),
+          mutatedNodeIds: (mutated || []).map(n => n && n.id).filter(Boolean)
+        };
+      },
+
+      // 安全的页面切换（官方 gotchas：每次 use_figma 调用只设置一次当前页面，禁止页面循环）
+      // 本环境 figma.notify 不存在，用 console.warn 替代
+      async switchPage(pageName) {
+        const pages = figma.root.children;
+        const page = pages.find(p => p.name === pageName);
+        if (!page) {
+          try { console.warn("FB.switchPage: 页面不存在: " + pageName); } catch (e) {}
+          return null;
+        }
+        await figma.setCurrentPageAsync(page);
+        return page;
+      },
+
+      // 创建节点后自动处理 (0,0) 堆叠问题（官方：每个 create*() 都将节点放在 (0,0)）
+      // 直接 append 到 page 的多个节点会全部堆叠在原点
+      placeAt(node, x, y) {
+        node.x = x || 0;
+        node.y = y || 0;
+        return node;
+      },
     };
   JS
 end

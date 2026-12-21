@@ -20,7 +20,7 @@
         "required": ["op", "target"],
         "properties": {
           "op": {
-            "enum": ["set_text", "set_fill", "move", "resize", "cover_text", "clear_text", "clear_fill"],
+            "enum": ["set_text", "set_fill", "move", "resize", "cover_text", "clear_text", "clear_fill", "set_auto_layout", "set_padding", "set_item_spacing"],
             "description": "操作类型"
           },
           "target": {
@@ -56,6 +56,34 @@
           "height": {
             "type": "number",
             "description": "resize 的高度"
+          },
+          "direction": {
+            "enum": ["HORIZONTAL", "VERTICAL"],
+            "description": "set_auto_layout 的布局方向"
+          },
+          "item_spacing": {
+            "type": "number",
+            "description": "set_auto_layout 的子节点间距"
+          },
+          "padding": {
+            "type": "object",
+            "description": "set_auto_layout 的内边距 {top, right, bottom, left}"
+          },
+          "primary_sizing": {
+            "enum": ["AUTO", "FIXED"],
+            "description": "set_auto_layout 的主轴尺寸模式"
+          },
+          "counter_sizing": {
+            "enum": ["AUTO", "FIXED"],
+            "description": "set_auto_layout 的交叉轴尺寸模式"
+          },
+          "top": { "type": "number", "description": "set_padding 的上内边距" },
+          "right": { "type": "number", "description": "set_padding 的右内边距" },
+          "bottom": { "type": "number", "description": "set_padding 的下内边距" },
+          "left": { "type": "number", "description": "set_padding 的左内边距" },
+          "spacing": {
+            "type": "number",
+            "description": "set_item_spacing 的间距值"
           }
         }
       }

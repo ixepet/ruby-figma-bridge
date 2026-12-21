@@ -33,13 +33,30 @@ module FigmaBridge
         }
       end
 
-      # Auto-layout 信息（如果有）
+      # Auto-layout 信息（v0.11.0 增强：提取官方推荐的布局属性）
+      # LayerLint::Node 的 XML 属性中可能包含 layoutMode等信息
       if node.respond_to?(:layout_mode) && node.layout_mode
         skeleton[:auto_layout] = {
           direction: node.layout_mode,
           gap: node.respond_to?(:item_spacing) ? node.item_spacing : nil,
           padding: node.respond_to?(:padding) ? node.padding : nil
         }
+      end
+
+      # 从 XML 属性中提取 auto-layout 信息（metadata XML 可能包含这些属性）
+      # 格式如：layoutMode="VERTICAL" itemSpacing="16" paddingTop="24"
+      if node.respond_to?(:raw_attributes) && node.raw_attributes
+        attrs = node.raw_attributes
+        al = {}
+        al[:direction] = attrs["layoutMode"] if attrs["layoutMode"] && attrs["layoutMode"] != "NONE"
+        al[:item_spacing] = attrs["itemSpacing"].to_f if attrs["itemSpacing"]
+        al[:padding_top] = attrs["paddingTop"].to_f if attrs["paddingTop"]
+        al[:padding_right] = attrs["paddingRight"].to_f if attrs["paddingRight"]
+        al[:padding_bottom] = attrs["paddingBottom"].to_f if attrs["paddingBottom"]
+        al[:padding_left] = attrs["paddingLeft"].to_f if attrs["paddingLeft"]
+        al[:primary_sizing] = attrs["primaryAxisSizingMode"] if attrs["primaryAxisSizingMode"]
+        al[:counter_sizing] = attrs["counterAxisSizingMode"] if attrs["counterAxisSizingMode"]
+        skeleton[:auto_layout] = al unless al.empty?
       end
 
       # 子节点

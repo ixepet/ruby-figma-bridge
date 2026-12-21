@@ -13,6 +13,8 @@
 #   R6 toast-last    warn  toast 节点必须位于父容器最后 2 个子节点内（浮层最高 z 序）
 #   R7 root-text     info  文本直接挂在画布根下（未分组）
 #   R8 empty-frame   info  空帧（无子节点）
+#   R9 auto-layout   info  结构化容器（3+ 同类型子节点且对齐）建议使用 auto layout（官方最佳实践）
+#   R10 group-vs-frame info  group 节点承载布局职责时建议改用 frame（官方：group 无 layout/fills/effects）
 # strict: true 时 warn 升级为 error（CI 门禁）。隐藏节点（hidden=true）不参与体检。
 
 require "rexml/document"
@@ -175,11 +177,13 @@ module FigmaBridge
           check_modal_bg(container, issues)
         end
 
-        # 所有容器规则：R5 / R6
+        # 所有容器规则：R5 / R6 / R9 / R10
         all.each do |n|
-          next unless %w[frame canvas section].include?(n.type)
+          next unless %w[frame canvas section group].include?(n.type)
           check_overlay_zorder(n, issues)
           check_toast_last(n, issues)
+          check_auto_layout_suggestion(n, issues)
+          check_group_vs_frame(n, issues)
         end
 
         issues = escalate(issues) if strict
@@ -260,6 +264,63 @@ module FigmaBridge
           next if idx >= children.length - 2
           add_issue(issues, "R6", "warn", c, "toast「#{c.name}」不在最上层（位置 #{idx + 1}/#{children.length}，应为最后 2 个）")
         end
+      end
+
+      # R9：结构化容器建议使用 auto layout（v0.11.0 新增，对齐官方最佳实践）
+      # 官方文档：https://developers.figma.com/docs/figma-mcp-server/structure-figma-file/
+      # 启发式：frame 有 3+ 个同类型子节点，且子节点在 x 或 y 方向对齐（间距均匀）→ 建议 auto layout
+      # 注意：metadata XML 通常不含 layoutMode 属性，此规则基于结构启发式判断，仅 info 级别
+      def check_auto_layout_suggestion(container, issues)
+        return unless container.type == "frame"
+        children = container.children
+        return if children.length < 3
+
+        # 跳过已经是浮层/弹窗模式的容器（R4/R5/R6 已覆盖）
+        return if container.name.to_s =~ MODAL_OVERLAY_EXEMPT
+
+        # 检查子节点是否同类型且对齐
+        types = children.map(&:type).uniq
+        return unless types.length == 1 # 不同类型子节点不建议
+
+        # 检查是否在 x 或 y 方向对齐（允许 2px 误差）
+        xs = children.map(&:x)
+        ys = children.map(&:y)
+        x_aligned = (xs.max - xs.min) <= 2
+        y_aligned = (ys.max - ys.min) <= 2
+
+        # 检查间距是否均匀（垂直排列看 y 间隔，水平排列看 x 间隔）
+        if !x_aligned && !y_aligned
+          # 既不x对齐也不y对齐，检查是否有规律排列
+          if children.length >= 3
+            # 垂直排列：x 相同，y 递增
+            vertical = xs.uniq.length == 1 && ys.each_cons(2).all? { |a, b| b > a }
+            # 水平排列：y 相同，x 递增
+            horizontal = ys.uniq.length == 1 && xs.each_cons(2).all? { |a, b| b > a }
+            return unless vertical || horizontal
+          else
+            return
+          end
+        end
+
+        add_issue(issues, "R9", "info", container,
+          "容器「#{truncate(container.name)}」有 #{children.length} 个同类型子节点且对齐排列，" \
+          "建议使用 auto layout（官方最佳实践：布局容器优先 createAutoLayout）")
+      end
+
+      # R10：group 节点承载布局职责时建议改用 frame（v0.11.0 新增）
+      # 官方文档：Group 无 layout/fills/effects/clip，Frame 支持全部
+      # 启发式：group 有 2+ 子节点且名字暗示容器职责（含 card/container/list/wrapper 等）→ 建议改用 frame
+      def check_group_vs_frame(node, issues)
+        return unless node.type == "group"
+        return if node.children.length < 2
+
+        # 名字暗示布局容器职责的关键词
+        container_keywords = /card|container|list|wrapper|panel|section|group|内容|卡片|列表|容器|面板/i
+        return unless node.name.to_s =~ container_keywords
+
+        add_issue(issues, "R10", "info", node,
+          "group「#{truncate(node.name)}」承载容器职责但 group 不支持 layout/fills/effects，" \
+          "建议改用 frame（官方：Frame vs Group vs Section 中 frame 支持 auto layout 和填充）")
       end
 
       def truncate(s, n = 30)
