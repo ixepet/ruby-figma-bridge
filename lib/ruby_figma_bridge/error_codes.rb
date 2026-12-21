@@ -118,6 +118,32 @@ module RubyFigmaBridge
         default_next_action: "retry or check MCP server status"
       },
 
+      # --- 编排（v0.15.0 会话状态/state/run）---
+      "SESSION_NOT_INITIALIZED" => {
+        description: "会话状态文件不存在",
+        default_next_action: "figma-bridge state --init \"<url>\" --goal=\"...\""
+      },
+      "SESSION_CORRUPT" => {
+        description: "session.json 解析失败（已备份为 .corrupt-<ts>，不静默清空）",
+        default_next_action: "figma-bridge state --init \"<url>\" --goal=\"...\" 重新初始化"
+      },
+      "SESSION_EXISTS" => {
+        description: "session 已初始化，拒绝覆盖",
+        default_next_action: "figma-bridge state --reset=true --init \"<url>\" --goal=\"...\" 归档重开"
+      },
+      "SESSION_NEEDS_FIX" => {
+        description: "会话状态显示上次 diff 未过验收线",
+        default_next_action: "按 open_regions/recipe 草案修复后重跑 figma-bridge run"
+      },
+      "RUN_MISSING_INPUT" => {
+        description: "run 流水线缺少必需输入（render/design）",
+        default_next_action: "figma-bridge run --render=render.png [--design=design.png]"
+      },
+      "RUN_DIFF_ERROR" => {
+        description: "run 流水线像素 diff 执行失败",
+        default_next_action: "run figma-bridge doctor --json"
+      },
+
       # --- 通用 ---
       "INTERNAL_ERROR" => {
         description: "内部错误",

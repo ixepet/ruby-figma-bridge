@@ -1,5 +1,39 @@
 # CHANGELOG
 
+## v0.15.0 — Orchestration scaffolding: session state file, one-shot round pipeline, context budget
+
+Product-driven release targeting the second weakness of domestic models (after vision): **context
+orchestration** — forgetting goals/progress, blowing the context window, skipping steps. The tool
+now remembers and sequences, so the model only decides. Patterns borrowed: GitHub Spec Kit
+(persistent artifact files), LangGraph (checkpointed phase machine), OpenHands condenser
+(rule-based journal folding, no LLM), Aider repo-map (rank-then-fit token budget), Anthropic
+structured note-taking / sub-agent distillation.
+
+- **Session state file** (new `session_state.rb`, default `.ruby-figma-bridge/session.json`,
+  `--session=PATH`): goal/phase/rounds/open_regions/last_diff/journal_memory with a six-phase
+  machine `brief → implement → diff → fix → verify → archive`; every mutator auto-saves; corrupt
+  files are backed up to `.corrupt-<ts>` and surface as BLOCKED guidance, never silently cleared
+- **`state` command**: one call restores "where am I, what's next" — `next_action` maps each phase
+  to the exact command string; `--init/--phase/--reset`; `--distill=true` prints three lines
+  (goal / status / next step) as the sub-agent-style return for weak models
+- **`run` command** (one-shot round pipeline): session check → `PixelDiff.compare(regions: true)`
+  → attribution → **recipe draft file** (`offset→move+dx/dy`, `color→set_fill+hex`; missing/extra
+  ops are placeholders with explicit notes since they are not in `Recipe::SUPPORTED_OPS` yet;
+  targets stay `TODO:bbox(…)` — naming is addressing, the model must fill) → auto phase advance
+  (pass→verify, fail→fix); writes never bypass the `--confirm` gate; exit codes follow convention
+- **Journal compaction**: rounds beyond 20 fold into `journal_memory` (progress lines like
+  "round 3: diff mismatch 2.1% pass", todos deduped from open_regions) — pure Ruby rules, no LLM
+- **Context budget** (`DesignFormat.convert(budget:)`, `fetch --budget=N`): importance weights
+  (TEXT +60 / media +25 / area / on-screen / style payload / keyword / −10 per depth) then
+  three-stage degradation (collapse off-screen → collapse deepest-worst → skeleton) with a full
+  `folded` id list for reverse fetch; consecutive placeholder runs merge so folding cannot eat
+  the budget it saves (measured 30 off-screen nodes: 446 → 88 tokens at budget 120); no-budget
+  output stays byte-identical
+- **Hooks**: `figma-diff` auto-updates an existing session (silent warn on failure, exit codes
+  unchanged); `figma-brief` records + advances to implement when `--session=true`
+- **Tests**: 404 RSpec examples (+61: session_state 16, figma_state 15, figma_run 11, budget 25);
+  E2E smoke: init → run(pass) → phase=verify → distill three lines
+
 ## v0.14.0 — Region-aware diff: pixels become text for weak-vision models
 
 Product-driven release: the toolkit exists to compensate for weaker model capabilities (especially
@@ -446,6 +480,34 @@ best ideas in Ruby. Full findings: `docs/node-ecosystem-borrowing.md`.
 # 中文版
 
 # CHANGELOG
+
+## v0.15.0 —— 编排外挂：会话状态文件、一轮式流水线、上下文预算
+
+产品驱动发布，针对国内大模型在视觉之后的第二大短板——**上下文编排**：忘目标忘进度、上下文塞爆、
+跳步骤。现在由工具负责记忆与排程，模型只做决策。借鉴：GitHub Spec Kit（持久化文件流）、
+LangGraph（checkpoint 阶段机）、OpenHands condenser（规则化日志折叠，无 LLM）、
+Aider repo-map（排序装预算）、Anthropic 结构化笔记/子代理蒸馏。
+
+- **会话状态文件**（新 `session_state.rb`，默认 `.ruby-figma-bridge/session.json`，`--session=PATH`）：
+  goal/phase/rounds/open_regions/last_diff/journal_memory，六阶段机 `brief → implement → diff → fix →
+  verify → archive`；所有变更器自动落盘；损坏文件备份 `.corrupt-<ts>` 并以 BLOCKED 引导重初始化，
+  绝不静默清空
+- **`state` 命令**：一条命令恢复「我在哪、下一步干什么」——`next_action` 按阶段映射到具体命令串；
+  `--init/--phase/--reset`；`--distill=true` 输出三行（目标/现状/下一步），即子代理式回传格式
+- **`run` 命令**（一轮式本地流水线）：session 校验 → `PixelDiff.compare(regions: true)` → 归因 →
+  **recipe 草案文件**（`offset→move+dx/dy`、`color→set_fill+hex`；missing/extra 为占位 op 并附明确
+  notes——尚未进 `Recipe::SUPPORTED_OPS`；target 留 `TODO:bbox(…)`——命名即地址，须由模型补）→
+  阶段自动推进（pass→verify，fail→fix）；写操作仍须过 `--confirm` 门禁；退出码循仓库约定
+- **journal 压缩**：rounds 超 20 条折叠进 `journal_memory`（progress 形如 "round 3: diff mismatch
+  2.1% pass"，todos 由 open_regions 去重）——纯 Ruby 规则，无 LLM
+- **上下文预算**（`DesignFormat.convert(budget:)`、`fetch --budget=N`）：重要性权重（TEXT+60/媒体+25/
+  面积/可视区/样式负载/关键词/每层 −10）→ 三级降级（离屏折叠→最深最差逐个折叠→骨架）+ 完整
+  `folded` id 清单可反向 fetch；连续 ≥3 占位合并防「折叠把省下的预算吃回去」（实测 30 个离屏节点
+  budget=120 时 446 → 88 token）；不带 budget 输出逐字节不变
+- **集成钩子**：`figma-diff` 在 session 存在时自动更新（失败仅 warn，不改退出码）；`figma-brief`
+  `--session=true` 时入档并推进到 implement
+- **测试**：RSpec 404 examples（+61：session_state 16、figma_state 15、figma_run 11、budget 25）；
+  E2E 冒烟：init → run(pass) → phase=verify → distill 三行
 
 ## v0.14.0 —— 区域化感知 diff：把像素变成弱视觉模型可直接消费的文字
 

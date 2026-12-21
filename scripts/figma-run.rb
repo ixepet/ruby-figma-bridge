@@ -1,0 +1,195 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+# @command figma-run
+# @desc 【编排外挂·一轮式流水线】diff → 区域归因 → recipe 草案 → 会话推进，一条命令跑完
+#       「像素验收闭环」的一轮，弱模型不用自己记流程（OpenHands condenser / LangGraph checkpoint 式
+#       的工具侧编排）。全部复用既有 lib；草案只生成不执行，写操作仍走 figma-write --confirm 门禁。
+#       One-shot round pipeline: pixel diff + attribution + recipe draft + session checkpoint.
+# @usage ruby bin/ruby-figma figma-run --render=render.png                      # design 取 session 的 last_design_png
+#        ruby bin/ruby-figma figma-run --render=render.png --design=design.png --threshold=8 --driver=chunky_png
+#        ruby bin/ruby-figma figma-run --render=render.png --pass_threshold=1 --out_dir=my-rounds/r1
+#        ruby bin/ruby-figma figma-run --render=render.png --distill=true       # 三行回传（目标/现状/下一步）
+#        # 前置：figma-bridge state --init "<url>" --goal="..."（或 brief --session=true）
+#        # 退出码：0=验收通过 1=输入/会话问题 2=diff 超阈值需修复
+require_relative "../lib/ruby_figma_bridge"
+require "json"
+require "fileutils"
+
+module FigmaRun
+  ARGS = {
+    "render" => nil,         # 本地渲染截图（必需）
+    "design" => nil,         # 设计截图；缺省时用 session 的 last_design_png
+    "threshold" => nil,       # 透传 diff：bandmean 0-255 / perceptual 0-1
+    "metric" => "bandmean",   # 透传 diff
+    "driver" => "auto",       # 透传 diff：auto | vips | chunky_png
+    "pass_threshold" => 8,    # 验收线：mismatch 像素占比 ≤ 该 % 判 pass
+    "out_dir" => nil,         # 缺省 <session目录>/rounds/round-<n>/（diff 图与草案落这）
+    "session" => nil,         # session.json 位置覆盖
+    "distill" => false        # 只输出三行（目标/现状/下一步）
+  }
+
+  module_function
+
+  def truthy?(v)
+    v == true || v.to_s == "true"
+  end
+
+  # open_regions → recipe ops 映射（草案，target 为 bbox 占位符待填）：
+  #   offset→move+dx/dy、color→set_fill+hex（设计侧均色）、missing→add_node、extra→remove_node
+  # 注意：add_node/remove_node 不在 Recipe::SUPPORTED_OPS 内，草案里仅作占位提示，
+  # 需模型改写为 figma-write 代码通道或删除后才能 --dry_run（见 recipe_draft_notes）。
+  def draft_ops(top_regions)
+    Array(top_regions).map do |r|
+      kind = (r[:kind] || r["kind"]).to_s
+      det = r[:details] || r["details"] || {}
+      tgt = target_hint(r[:bbox] || r["bbox"])
+      case kind
+      when "offset"
+        { "op" => "move", "target" => tgt,
+          "dx" => (det[:dx] || det["dx"]).to_i, "dy" => (det[:dy] || det["dy"]).to_i }
+      when "color"
+        hex = det[:to] || det["to"]
+        hex ? { "op" => "set_fill", "target" => tgt, "hex" => hex } : nil
+      when "missing"
+        { "op" => "add_node", "target" => tgt }
+      when "extra"
+        { "op" => "remove_node", "target" => tgt }
+      end
+    end.compact
+  end
+
+  # target 占位符：像素区域只能给位置，节点名（命名即地址）必须由模型补
+  def target_hint(bb)
+    if bb.is_a?(Hash)
+      "TODO:bbox(#{bb[:x] || bb["x"]},#{bb[:y] || bb["y"]} #{bb[:w] || bb["w"]}x#{bb[:h] || bb["h"]})附近节点"
+    elsif bb.is_a?(Array)
+      "TODO:bbox(#{bb.join(',')})附近节点"
+    else
+      "TODO:填写节点名"
+    end
+  end
+
+  def draft_notes(ops)
+    notes = []
+    notes << "target 为 bbox 占位符，执行前必须替换为实际节点名（命名即地址）" if ops.any?
+    unsupported = ops.map { |o| o["op"] } & %w[add_node remove_node]
+    unless unsupported.empty?
+      notes << "#{unsupported.join('/')} 不在 Recipe::SUPPORTED_OPS：需改写为 figma-write --code/--code_file（JS_KIT）实现，或从草案移除后再 --dry_run"
+    end
+    notes
+  end
+
+  # 一轮式流水线。differ 可注入（spec 用假 diff 跑分支）：->(**kw){ diff_hash }
+  # 返回 [status_hash, exit_code]
+  def pipeline(args, differ: nil)
+    st_sp = (args["session"] && !args["session"].to_s.empty?) ? args["session"].to_s : RubyFigmaBridge::SessionState.default_path
+    begin
+      st = RubyFigmaBridge::SessionState.load(st_sp)
+    rescue RubyFigmaBridge::SessionState::CorruptSessionError => e
+      return [RubyFigmaBridge::Status.blocked(
+        code: "SESSION_CORRUPT", message: e.message,
+        next_action: "重新初始化: figma-bridge state --init \"<url>\" --goal=\"...\""
+      ), 1]
+    end
+    if st.nil?
+      return [RubyFigmaBridge::Status.blocked(
+        code: "SESSION_NOT_INITIALIZED",
+        message: "session 未初始化，先建立靶子（设计图 + 目标）再跑一轮",
+        next_action: "figma-bridge state --init \"<url>\" --goal=\"...\"（或 figma-bridge brief \"<url>\" --session=true）",
+        evidence: [st_sp]
+      ), 1]
+    end
+
+    render = args["render"].to_s
+    if render.empty? || !File.exist?(render)
+      return [RubyFigmaBridge::Status.blocked(
+        code: "RUN_MISSING_INPUT",
+        message: "缺少 --render（本地渲染截图）或文件不存在: #{render}",
+        next_action: "figma-bridge run --render=render.png",
+        evidence: [st_sp]
+      ), 1]
+    end
+    design = args["design"].to_s
+    design = st.data["last_design_png"].to_s if design.empty?
+    if design.empty? || !File.exist?(design)
+      return [RubyFigmaBridge::Status.blocked(
+        code: "RUN_MISSING_INPUT",
+        message: "缺少 --design（设计截图），且 session 无可用 last_design_png: #{design.empty? ? "(未设置)" : design}",
+        next_action: "figma-bridge run --render=render.png --design=design.png（或先 brief/screenshot 落设计图）",
+        evidence: [st_sp]
+      ), 1]
+    end
+
+    differ ||= lambda { |**kw| RubyFigmaBridge::PixelDiff.compare(**kw) }
+    round_n = st.rounds_count + 1
+    out_dir = (args["out_dir"] && !args["out_dir"].to_s.empty?) ? args["out_dir"].to_s : File.join(File.dirname(st_sp), "rounds", "round-#{round_n}")
+    FileUtils.mkdir_p(out_dir)
+
+    begin
+      diff = differ.call(design: design, render: render, out: File.join(out_dir, "diff.png"),
+                         threshold: args["threshold"], metric: args["metric"].to_s,
+                         driver: args["driver"].to_s, regions: true)
+    rescue StandardError => e
+      return [RubyFigmaBridge::Status.blocked(
+        code: "RUN_DIFF_ERROR", message: "像素 diff 执行失败: #{e.message}",
+        next_action: "figma-bridge doctor --json", evidence: [st_sp]
+      ), 1]
+    end
+
+    pass_threshold = (args["pass_threshold"].nil? ? 8 : args["pass_threshold"]).to_f
+    status = RubyFigmaBridge::DiffAttribution.build_status(diff, threshold: pass_threshold)
+    pass = status[:status] == RubyFigmaBridge::Status::DONE
+    top_regions = status[:top_regions] || []
+
+    # recipe 草案：只生成不执行（写操作仍走 figma-write --confirm 门禁）
+    ops = draft_ops(pass ? [] : top_regions)
+    draft_path = File.join(out_dir, "recipe-draft.json")
+    File.write(draft_path, JSON.pretty_generate({ "schema_version" => "1", "ops" => ops }))
+
+    url = st.data["url"] || "<url>"
+    next_action = if pass
+                    "验收通过，可存档: figma-bridge version \"#{url}\" --title=\"...\" + figma-bridge snapshot \"#{url}\""
+                  else
+                    "figma-bridge write \"#{url}\" --recipe=#{draft_path} --dry_run=true"
+                  end
+
+    # 会话推进：pass→verify，fail→fix；区域/指标入档（含 journal 压缩）
+    st.update_diff(diff, design: design, pass_threshold: pass_threshold)
+    st.update_regions(pass ? [] : top_regions)
+    st.set_phase(pass ? "verify" : "fix")
+    st.record(command: "run",
+              summary: "diff mismatch #{(diff[:mismatch_pct] || 0).round(2)}% #{pass ? "pass" : "fail"}",
+              metrics: { "mismatch_pct" => diff[:mismatch_pct], "pass" => pass,
+                         "driver" => diff[:driver], "recipe_draft" => draft_path })
+
+    result = status.merge(
+      next_action: next_action,
+      evidence: Array(status[:evidence]) + [draft_path, out_dir, st_sp],
+      recipe_draft: draft_path,
+      recipe_draft_notes: draft_notes(ops),
+      round_dir: out_dir,
+      session: st_sp,
+      phase: st.data["phase"],
+      goal: st.data["goal"]
+    )
+    [result, pass ? 0 : 2]
+  end
+
+  def main
+    status, code = pipeline(ARGS)
+    if truthy?(ARGS["distill"])
+      goal = status[:goal] || "(未设)"
+      now = "phase=#{status[:phase] || "-"}；mismatch #{status[:mismatch_pct] || "-"}% #{status[:status] == RubyFigmaBridge::Status::DONE ? "pass" : "fail"}"
+      puts "目标: #{goal}\n现状: #{now}\n下一步: #{status[:next_action]}"
+    else
+      puts JSON.pretty_generate(status)
+      warn "一轮完成: #{status[:message]} → #{status[:next_action]}"
+    end
+    exit code
+  end
+end
+
+if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
+  FigmaRun::ARGS.merge!(RubyFigmaBridge::Args.parse(ARGV)) unless ARGV.empty?
+  FigmaRun.main
+end

@@ -15,7 +15,9 @@ ARGS = {
   "with_motion" => false,
   "responsive" => false,   # true=识别 "Name @ 360" 响应式 frame 约定（多打一次 get_metadata）
   "languages" => "typescript",
-  "frameworks" => "react"
+  "frameworks" => "react",
+  "session" => false,       # v0.15.0 编排钩子：true=创建/更新 .ruby-figma-bridge/session.json（session 已存在时默认联动）
+  "goal" => nil             # --session 初始化时写入会话目标
 }
 
 def main
@@ -38,6 +40,10 @@ def main
   File.write(File.join(ARGS["out_dir"], "asset-urls.txt"), urls.map { |u| "curl -fL -o assets/#{Digest::MD5.hexdigest(u)}.bin '#{u}'" }.join("\n"))
   File.write(File.join(ARGS["out_dir"], "brief.json"), JSON.pretty_generate(brief))
 
+  # v0.15.0 编排钩子：--session=true 或 session.json 已存在时，init/record + phase=implement
+  # （失败只 warn，不影响 brief 主输出）
+  sync_session(File.join(ARGS["out_dir"], "design.png"))
+
   puts JSON.pretty_generate({
     out_dir: ARGS["out_dir"],
     files: ["brief.json", "design.png", "asset-urls.txt (#{urls.length} 条)"],
@@ -45,6 +51,19 @@ def main
     screenshot: brief[:screenshot],
     checklist: brief[:fidelity_checklist]
   })
+end
+
+def sync_session(design_path)
+  sp = RubyFigmaBridge::SessionState.default_path
+  want = ARGS["session"] == true || ARGS["session"].to_s == "true"
+  return unless want || File.exist?(sp)
+  st = RubyFigmaBridge::SessionState.load(sp)
+  st = RubyFigmaBridge::SessionState.init(url: ARGS["url"], goal: ARGS["goal"], path: sp) if st.nil?
+  st.data["last_design_png"] = design_path if File.exist?(design_path)
+  st.record(command: "brief", summary: "brief 已生成: #{ARGS["out_dir"]}/brief.json", metrics: {})
+  st.set_phase("implement")
+rescue StandardError => e
+  warn "figma-brief: session 更新失败（不影响 brief 输出）: #{e.message}"
 end
 
 if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
