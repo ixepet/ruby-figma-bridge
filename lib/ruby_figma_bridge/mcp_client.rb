@@ -3,9 +3,10 @@
 # 只依赖 Ruby 标准库 net/http + json。
 # 这正是 Codex 在 config.toml 里配了 [mcp_servers.figma] url=... 后内部做的事：
 #   initialize → notifications/initialized → tools/list → tools/call
-# 鉴权：远程 https://mcp.figma.com/mcp 支持两种令牌，由 auth_header 配置切换（见 McpClient::AUTH_STYLES）：
+# 鉴权：远程 https://mcp.figma.com/mcp 只接受 OAuth access token（scope mcp:connect；
+# figd_ PAT 实测 401，两种头都不行，见 McpClient::AUTH_STYLES 注释）：
 #   OAuth token → Authorization: Bearer
-#   Figma 个人访问令牌（figd_*）→ X-Figma-Token（默认 auto 按前缀自动识别，也可显式指定）
+#   figd_ PAT   → X-Figma-Token（适用于 Figma REST API 及接受 PAT 的端点）
 # 本地桌面 http://127.0.0.1:3845/mcp 免 token（Figma 桌面端 Dev Mode 里启用 MCP server）。
 
 require "net/http"
@@ -23,7 +24,8 @@ module RubyFigmaBridge
     # 鉴权头样式（auth_header 配置项，默认 auto）：
     #   auto          → figd_ 开头的个人访问令牌走 X-Figma-Token，其余走 Authorization: Bearer
     #   bearer        → Authorization: Bearer <token>（OAuth token，codex bearer_token_env_var 同款）
-    #   x-figma-token → X-Figma-Token: <token>（Figma 个人访问令牌 figd_*，远程 MCP 要求此头）
+    #   x-figma-token → X-Figma-Token: <token>（Figma 个人访问令牌 figd_*；适用于 REST API 等
+    #                   接受 PAT 的端点——远程 mcp.figma.com 只接受 OAuth，PAT 实测 401）
     #   none          → 不发送任何鉴权头（本地桌面 server）
     AUTH_STYLES = {
       "auto" => :auto,

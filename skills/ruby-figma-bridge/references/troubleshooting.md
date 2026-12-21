@@ -79,34 +79,37 @@ bearer_token_env_var = "FIGMA_OAUTH_TOKEN"
 export FIGMA_OAUTH_TOKEN=your_token
 ```
 
-### 401 / auth failure when using a `figd_*` personal access token
+### 401 when a `figd_*` PAT is used against the remote MCP server
 
-`figd_*` tokens are Figma personal access tokens — the remote MCP server expects them in the
-`X-Figma-Token` header, not `Authorization: Bearer`. Since v0.12.7 this is handled automatically:
-the default `auth_header = "auto"` sends any `figd_`-prefixed token via `X-Figma-Token`.
-Only force a style explicitly when needed:
+Measured 2026-12-21: remote `mcp.figma.com/mcp` accepts **OAuth access tokens only** (scope `mcp:connect`).
+A `figd_*` personal access token returns 401 there even when sent via `X-Figma-Token` — the
+`WWW-Authenticate` response explicitly demands OAuth. This is not a header-routing bug: no `auth_header`
+value makes a PAT work against the remote endpoint.
 
-```toml
-[mcp_servers.figma]
-use_remote = true
-bearer_token_env_var = "FIGMA_ACCESS_TOKEN"
-auth_header = "x-figma-token"   # or "bearer" / "none" to force
-```
-```bash
-export FIGMA_ACCESS_TOKEN=figd_xxx
-```
+Options:
+1. **Reuse an OAuth session**: complete remote OAuth in Claude Code or Codex (`codex mcp login figma`),
+   export the OAuth **access token** and point `bearer_token_env_var` at it.
+2. **Local desktop mode**: enable the desktop MCP server (Figma desktop → Dev Mode → right sidebar),
+   `use_remote = false` — zero token, reuses the desktop login.
 
-`auth_header` accepts `auto` (default) / `bearer` / `x-figma-token` / `none`.
+Sanity checks:
+- Is the PAT itself alive? `curl -H "X-Figma-Token: figd_xxx" https://api.figma.com/v1/me` → 200 means
+  the token is valid for the REST API; a remote-MCP 401 with a REST 200 is expected behavior, not corruption.
+- `auth_header = "x-figma-token"` (or default `auto` for `figd_*`) routes the token to the `X-Figma-Token`
+  header — useful for REST-style endpoints and any MCP endpoint that accepts PATs; keep `"bearer"` for OAuth.
+
+Token hygiene: store the token in a `chmod 600` file (e.g. `~/.config/ruby-figma-bridge/oauth_token`) and
+inject via `export FIGMA_OAUTH_TOKEN=$(cat ...)` — never paste it into chats, configs or shell history.
 
 ### Where to get a token / recommended connection order
 
-1. **Reuse an existing remote OAuth session (preferred)**: if Claude Code or Codex CLI has already
-   completed Figma remote OAuth (`claude mcp add --transport http figma https://mcp.figma.com/mcp` +
-   browser login, or `codex mcp login figma`), reuse that **OAuth access token** (not a PAT) —
-   export it and point `bearer_token_env_var` at it. See the respective client's docs for where it
-   stores the credential.
-2. **Figma personal access token (`figd_*`)**: create one in Figma account settings; with the default
-   `auth_header = "auto"` it is automatically sent via `X-Figma-Token`.
+1. **Reuse an existing remote OAuth session (the only remote path)**: remote MCP accepts OAuth access
+   tokens only (`mcp:connect`). If Claude Code or Codex CLI has already completed Figma remote OAuth
+   (`claude mcp add --transport http figma https://mcp.figma.com/mcp` + browser login, or
+   `codex mcp login figma`), reuse that **OAuth access token** — export it and point
+   `bearer_token_env_var` at it. See the respective client's docs for where it stores the credential.
+2. **Figma personal access token (`figd_*`)**: works for the Figma REST API (verify via `GET /v1/me`);
+   it does **not** authenticate against the remote MCP server (measured 401, both headers).
 3. **Local desktop fallback (no token)**: when remote auth is unavailable in your environment, enable the
    desktop MCP server in Figma desktop (Dev Mode → right sidebar) and set `use_remote = false` —
    it reuses the desktop login session, no token handling at all.
@@ -257,32 +260,35 @@ bearer_token_env_var = "FIGMA_OAUTH_TOKEN"
 export FIGMA_OAUTH_TOKEN=your_token
 ```
 
-### 用 `figd_*` 个人访问令牌时 401 / 鉴权失败
+### 用 `figd_*` 个人访问令牌连远程 MCP 返回 401
 
-`figd_*` 是 Figma 个人访问令牌——远程 MCP server 要求它走 `X-Figma-Token` 头，而不是
-`Authorization: Bearer`。v0.12.7 起自动处理：默认 `auth_header = "auto"` 会把 `figd_` 开头的
-令牌自动改走 `X-Figma-Token`。仅在需要强制时才显式指定：
+2026-12-21 实测：远程 `mcp.figma.com/mcp` **只接受 OAuth access token**（scope `mcp:connect`）。
+`figd_*` 个人访问令牌即使改走 `X-Figma-Token` 头也返回 401——`WWW-Authenticate` 响应头明确要求
+OAuth。这不是请求头路由问题：任何 `auth_header` 取值都无法让 PAT 通过远程端点。
 
-```toml
-[mcp_servers.figma]
-use_remote = true
-bearer_token_env_var = "FIGMA_ACCESS_TOKEN"
-auth_header = "x-figma-token"   # 或 "bearer" / "none" 强制
-```
-```bash
-export FIGMA_ACCESS_TOKEN=figd_xxx
-```
+可选路径：
+1. **复用 OAuth 会话**：在 Claude Code 或 Codex（`codex mcp login figma`）完成远程 OAuth，
+   导出 OAuth **access token** 并让 `bearer_token_env_var` 指向它。
+2. **本地桌面模式**：启用桌面 MCP server（Figma 桌面端 → Dev Mode → 右侧栏），`use_remote = false`
+   ——零 token，复用桌面端登录态。
 
-`auth_header` 可选 `auto`（默认）/ `bearer` / `x-figma-token` / `none`。
+自查手段：
+- PAT 本身是否有效？`curl -H "X-Figma-Token: figd_xxx" https://api.figma.com/v1/me` 返回 200
+  说明令牌对 REST API 有效；「REST 200 但远程 MCP 401」是预期行为，不是配置损坏。
+- `auth_header = "x-figma-token"`（或默认 `auto` 对 `figd_` 前缀）会把令牌放到 `X-Figma-Token` 头
+  ——适用于 REST 类端点及任何接受 PAT 的 MCP 端点；OAuth 令牌保持 `"bearer"`。
+
+Token 卫生：令牌放 `chmod 600` 文件（如 `~/.config/ruby-figma-bridge/oauth_token`），用
+`export FIGMA_OAUTH_TOKEN=$(cat ...)` 注入——不要明文粘贴进聊天、配置或 shell 历史。
 
 ### 令牌从哪来 / 推荐连接顺序
 
-1. **复用已有远程 OAuth（优先）**：若 Claude Code 或 Codex CLI 已完成 Figma 远程 OAuth
-   （`claude mcp add --transport http figma https://mcp.figma.com/mcp` + 浏览器授权，或
-   `codex mcp login figma`），可复用那个 **OAuth access token**（注意不是 PAT）——导出后让
+1. **复用已有远程 OAuth（远程唯一通道）**：远程 MCP 只接受 OAuth access token（scope `mcp:connect`）。
+   若 Claude Code 或 Codex CLI 已完成 Figma 远程 OAuth（`claude mcp add --transport http figma https://mcp.figma.com/mcp` +
+   浏览器授权，或 `codex mcp login figma`），复用那个 **OAuth access token**——导出后让
    `bearer_token_env_var` 指向它；凭据存放位置见对应客户端文档。
-2. **Figma 个人访问令牌（`figd_*`）**：在 Figma 账号设置里创建；默认 `auth_header = "auto"`
-   会自动改走 `X-Figma-Token`。
+2. **Figma 个人访问令牌（`figd_*`）**：对 Figma REST API 有效（`GET /v1/me` 验证）；
+   **不能**通过远程 MCP 鉴权（实测 401，两种请求头均不行）。
 3. **本地桌面兜底（免 token）**：当前环境远程鉴权走不通时，在 Figma 桌面端启用 desktop MCP server
    （Dev Mode → 右侧栏）并设 `use_remote = false`——直接复用桌面端登录态，完全不碰 token。
 

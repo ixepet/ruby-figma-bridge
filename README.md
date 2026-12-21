@@ -181,6 +181,7 @@ figma-bridge/
 ├── docs/research-notes.md          # Research process, CC/Codex fidelity conclusions, pitfall notes
 ├── docs/sop.md                     # ★ Standard workflow v0.5 (pre-work sampling gate + layer organization spec + 12 iron rules)
 ├── docs/layer-organization.md      # ★ Layer organization spec (rule source for figma-lint)
+├── docs/html-to-figma.md           # ★ html_to_figma pre-flight pipeline + layout rules (field-measured)
 ├── docs/execution-report-*.md      # ★ Experience distillation and application execution report (fidelity baseline + layer organization)
 ├── docs/lint/                      # figma-lint dogfood reports and metadata archive
 ├── docs/snapshots/                 # ★ Session snapshots (figma-snapshot output) and sync demo report
@@ -202,15 +203,21 @@ falls back to chunky_png when vips is missing — vips is no longer a hard requi
 - Or override directly with `export FIGMA_MCP_URL=https://mcp.figma.com/mcp`.
 
 **Recommended auth strategy (in order)**:
-1. **Remote OAuth (preferred)**: if you have already completed Figma remote OAuth via Claude Code
+1. **Remote OAuth (the only remote path)**: remote `mcp.figma.com/mcp` accepts **OAuth access tokens only**
+   (scope `mcp:connect`). If you already completed Figma remote OAuth via Claude Code
    (`claude mcp add --transport http figma https://mcp.figma.com/mcp` + browser login) or Codex
    (`codex mcp login figma`), reuse that **OAuth access token** (not a PAT): point
-   `bearer_token_env_var` at an env var holding it, keep `auth_header = "auto"` (or `"bearer"`).
-2. **Remote PAT**: a Figma personal access token (`figd_*`) works too — with the default `auto`
-   it is automatically sent via `X-Figma-Token`.
-3. **Local desktop (fallback)**: when remote auth is unavailable in your client environment, enable the
-   desktop MCP server button (Figma desktop → Dev Mode → right sidebar) and use `use_remote = false` —
-   no token at all, it reuses the desktop app's login session.
+   `bearer_token_env_var` at an env var holding it and keep `auth_header = "bearer"` (or `"auto"`).
+   Measured 2026-12-21: a `figd_*` PAT returns 401 against the remote MCP **even when sent via
+   `X-Figma-Token`** — the `WWW-Authenticate` response explicitly demands OAuth.
+2. **Local desktop (zero-token fallback)**: when remote OAuth is unavailable in your client environment,
+   enable the desktop MCP server button (Figma desktop → Dev Mode → right sidebar) and use
+   `use_remote = false` — normally no token at all, it reuses the desktop app's login session.
+3. **`figd_*` PATs**: valid for the Figma **REST API** (verify with `GET /v1/me` + `X-Figma-Token`);
+   `auth_header = "x-figma-token"` routes the token that way for endpoints that accept it.
+
+Token hygiene: keep the token in a `chmod 600` file (e.g. `~/.config/ruby-figma-bridge/oauth_token`) and
+inject it at call time (`export FIGMA_OAUTH_TOKEN=$(cat ...)`), so it never lands in chat logs or shell history.
 
 **2. Run commands** (v0.8+ recommends the new CLI `bin/ruby-figma-bridge` with short subcommands; the old `bin/ruby-figma` still works but prints a deprecation warning):
 ```bash
@@ -496,6 +503,7 @@ figma-bridge/
 ├── docs/research-notes.md          # 调研过程、CC/Codex 还原度结论、踩坑记录
 ├── docs/sop.md                     # ★标准工作流 v0.5（动工前采样门禁 + 图层组织规范 + 12 条铁律）
 ├── docs/layer-organization.md      # ★图层组织规范（figma-lint 的规则出处）
+├── docs/html-to-figma.md           # ★html_to_figma 导入预检管线＋排版规则（实测踩坑）
 ├── docs/execution-report-*.md      # ★经验抽象与应用执行报告（还原度底线 + 图层组织）
 ├── docs/lint/                      # figma-lint 犬食报告与元数据存档
 ├── docs/snapshots/                 # ★会话快照（figma-snapshot 输出）与 sync 演示报告
@@ -515,12 +523,19 @@ figma-bridge/
 - 也可直接 `export FIGMA_MCP_URL=https://mcp.figma.com/mcp` 覆盖。
 
 **推荐鉴权策略（按顺序）**：
-1. **远程 OAuth（优先）**：若已通过 Claude Code（`claude mcp add --transport http figma https://mcp.figma.com/mcp` + 浏览器授权）
-   或 Codex（`codex mcp login figma`）完成 Figma 远程 OAuth，可复用该 **OAuth access token**（注意不是 PAT）：
-   把 `bearer_token_env_var` 指向存放它的环境变量，`auth_header` 保持 `"auto"`（或 `"bearer"`）。
-2. **远程 PAT**：Figma 个人访问令牌（`figd_*`）同样可用——默认 `auto` 会自动改走 `X-Figma-Token`。
-3. **本地桌面（兜底）**：当前客户端环境走不通远程鉴权时，启用桌面端 MCP 按钮
-   （Figma 桌面端 → Dev Mode → 右侧栏）并 `use_remote = false`——完全免 token，直接复用桌面端登录态。
+1. **远程 OAuth（远程唯一通道）**：远程 `mcp.figma.com/mcp` **只接受 OAuth access token**
+   （scope `mcp:connect`）。若已通过 Claude Code（`claude mcp add --transport http figma https://mcp.figma.com/mcp` + 浏览器授权）
+   或 Codex（`codex mcp login figma`）完成 Figma 远程 OAuth，复用该 **OAuth access token**（不是 PAT）：
+   `bearer_token_env_var` 指向存放它的环境变量，`auth_header` 用 `"bearer"`（或 `"auto"`）。
+   2026-12-21 实测：`figd_*` PAT 连远程 MCP 返回 401，**改走 `X-Figma-Token` 也一样**——
+   `WWW-Authenticate` 响应头明确要求 OAuth。
+2. **本地桌面（零 token 兜底）**：当前客户端环境走不通远程 OAuth 时，启用桌面端 MCP 按钮
+   （Figma 桌面端 → Dev Mode → 右侧栏）并 `use_remote = false`——通常完全免 token，直接复用桌面端登录态。
+3. **`figd_*` PAT**：对 Figma **REST API** 有效（`GET /v1/me` + `X-Figma-Token` 可验证）；
+   `auth_header = "x-figma-token"` 即为此类端点准备。
+
+Token 卫生：令牌放 `chmod 600` 的文件（如 `~/.config/ruby-figma-bridge/oauth_token`），
+调用时 `export FIGMA_OAUTH_TOKEN=$(cat ...)` 注入，避免明文进入聊天记录或 shell 历史。
 
 **2. 运行命令**（v0.8+ 推荐新 CLI `bin/ruby-figma-bridge`，短子命令；旧 `bin/ruby-figma` 仍可用但会打印废弃警告）：
 ```bash

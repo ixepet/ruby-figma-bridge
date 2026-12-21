@@ -129,6 +129,43 @@ pitfalls:
     detection: "STRETCH has no effect or the parent frame behaves oddly"
     source: "Figma Plugin API layoutAlign docs"
 
+  # === v0.12.7 additions: from the 2026-12-21 Star Oasis color-spec session (use_figma / html_to_figma) ===
+
+  - id: "page_remove_forbidden"
+    title: "page.remove() is forbidden in the MCP context"
+    description: "Deleting a page throws 'Removing this node is not allowed'. Reuse and rename an existing page instead of deleting pages"
+    severity: "high"
+    detection: "Error thrown when reorganizing pages"
+    source: "2026-12-21 Star Oasis color-spec session log"
+
+  - id: "load_all_pages_disabled"
+    title: "loadAllPagesAsync is unavailable in the MCP context"
+    description: "Children of non-current pages are invisible/inaccessible. Await figma.setCurrentPageAsync(page) first; only then can that page's children be read"
+    severity: "high"
+    detection: "Node lookups on other pages return empty"
+    source: "2026-12-21 Star Oasis color-spec session log"
+
+  - id: "cross_page_move"
+    title: "Cross-page moves must fetch references first"
+    description: "Fetch node references while on the source page (after setCurrentPageAsync), then switch to the target page and appendChild; references stay valid across the switch"
+    severity: "medium"
+    detection: "Nodes cannot be found after moving across pages"
+    source: "2026-12-21 Star Oasis color-spec session log"
+
+  - id: "call_atomic_rollback"
+    title: "A use_figma call is atomic: any thrown error rolls the whole call back"
+    description: "If a script errors midway, ALL changes of that call are rolled back (a failed page.remove() reverted an entire reorganization). Keep calls small and idempotent"
+    severity: "high"
+    detection: "Partial changes disappear after an error"
+    source: "2026-12-21 Star Oasis color-spec session log"
+
+  - id: "html_import_font_mixed"
+    title: "html_to_figma text uses Arimo and may be figma.mixed"
+    description: "Imported text renders with Arimo (not PingFang SC); nodes with mixed fonts report fontName = figma.mixed and set_characters fails until every font is loaded via loadFontAsync. Prefer re-importing the whole page over surgical text edits"
+    severity: "high"
+    detection: "set_characters throws on imported text"
+    source: "2026-12-21 Star Oasis color-spec session log"
+
 ---
 
 # 中文版
@@ -262,3 +299,40 @@ pitfalls:
     severity: "medium"
     detection: "STRETCH 不生效或父 frame 行为异常"
     source: "Figma Plugin API layoutAlign 文档"
+
+  # === v0.12.7 新增：来自 2026-12-21 星绿洲色彩规范会话（use_figma / html_to_figma） ===
+
+  - id: "page_remove_forbidden"
+    title: "MCP 上下文禁止 page.remove()"
+    description: "删除页面会抛「Removing this node is not allowed」。应复用现有页面重命名，而不是删页面"
+    severity: "high"
+    detection: "重组页面时抛错"
+    source: "2026-12-21 星绿洲色彩规范会话记录"
+
+  - id: "load_all_pages_disabled"
+    title: "MCP 上下文禁用 loadAllPagesAsync"
+    description: "非当前页的子节点不可见/不可访问。必须先 await figma.setCurrentPageAsync(page)，之后才能读该页子节点"
+    severity: "high"
+    detection: "跨页查找节点返回空"
+    source: "2026-12-21 星绿洲色彩规范会话记录"
+
+  - id: "cross_page_move"
+    title: "跨页移动要先取引用"
+    description: "在源页面上（setCurrentPageAsync 之后）拿到节点引用，再切到目标页 appendChild；引用跨页保持有效"
+    severity: "medium"
+    detection: "跨页移动后找不到节点"
+    source: "2026-12-21 星绿洲色彩规范会话记录"
+
+  - id: "call_atomic_rollback"
+    title: "use_figma 单次调用是原子的：中途抛错整体回滚"
+    description: "脚本中途出错会让该次调用的全部改动回滚（一次删页失败导致整个重组被回滚）。单次调用要小且可重入"
+    severity: "high"
+    detection: "报错后部分改动凭空消失"
+    source: "2026-12-21 星绿洲色彩规范会话记录"
+
+  - id: "html_import_font_mixed"
+    title: "html_to_figma 文本字体是 Arimo 且可能 figma.mixed"
+    description: "导入文本以 Arimo（非 PingFang SC）渲染；混合字体的节点 fontName 为 figma.mixed，未先 loadFontAsync 时 set_characters 必失败。宁可整页重导，不做外科式改字"
+    severity: "high"
+    detection: "对导入文本 set_characters 抛错"
+    source: "2026-12-21 星绿洲色彩规范会话记录"

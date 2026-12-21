@@ -135,12 +135,12 @@ def main
       auth_cfg = "auto" if auth_cfg.empty?
       if token_env.empty?
         add.call("auth token", "warn", "未配置 bearer_token_env_var",
-                 "本地桌面模式可免 token；远程模式请配置并 export token（获取顺序：claude/codex OAuth access token > figd_ PAT > 本地模式）")
+                 "本地桌面模式可免 token；远程 MCP 只接受 OAuth access token（获取顺序：claude/codex 登录复用 > 本地桌面兜底；figd_ PAT 仅限 REST API）")
       else
         token = ENV[token_env].to_s
         if token.empty?
           add.call("auth token", "warn", "#{token_env} 未设置",
-                   "export #{token_env}=<token>；优先复用 claude/codex 的 OAuth access token，或 figd_ PAT（auto 自动走 X-Figma-Token）；远程走不通就用本地桌面模式（免 token）")
+                   "export #{token_env}=<OAuth access token>（远程 MCP 只接受 OAuth，figd_ PAT 实测 401；可复用 claude/codex 登录）；远程走不通就用本地桌面模式（免 token）")
         else
           style = auth_cfg == "auto" ? (token.start_with?("figd_") ? "X-Figma-Token" : "Bearer") : auth_cfg
           add.call("auth token", "pass", "#{token_env} 已设置（auth_header=#{auth_cfg} → #{style}）")

@@ -12,9 +12,20 @@
   `config/mcp.example.toml` documents the new key; connection-failure hint mentions the PAT path
 - **Connection strategy documented** (README + troubleshooting, both languages): ① reuse an existing
   remote **OAuth access token** from Claude Code / Codex (`codex mcp login figma`) — not a PAT;
-  ② `figd_*` PAT with auto `X-Figma-Token`; ③ local desktop MCP as zero-token fallback (reuses desktop login)
+  ② local desktop MCP as zero-token fallback (reuses desktop login); ③ `figd_*` PATs for the REST API only
 - **Doctor**: new `auth token` check — reports whether the configured token env var is set and which
   auth header `auto` would actually use
+- **Correction from field evidence (2026-12-21 Star Oasis session)**: remote `mcp.figma.com/mcp` accepts
+  **OAuth only** — `figd_*` PATs return 401 even via `X-Figma-Token` (`WWW-Authenticate` demands OAuth).
+  README/troubleshooting/example-config/mcp_client comments updated accordingly; PAT remains valid for the
+  Figma REST API (`GET /v1/me` sanity check) and PAT-accepting endpoints; token hygiene documented
+  (`chmod 600` file + `$(cat)` injection)
+- **New doc `docs/html-to-figma.md`** (bilingual): local pre-render pipeline (ferrum + Chrome),
+  six field-measured layout rules (fixed tables + colgroup, CJK-safe wrapping, swatch placement,
+  no emoji in tables, card layout for dense tables, explicit `<br>` near edges), server re-verification
+- **Five new `use_figma` pitfalls** in `heuristics/figma_pitfalls.md` (bilingual): `page.remove()` forbidden,
+  `loadAllPagesAsync` unavailable, cross-page reference handling, whole-call atomic rollback,
+  Arimo/`figma.mixed` fonts on imported text
 - **Tests**: 4 new minitest + 6 new RSpec cases covering auto detection, all explicit styles,
   strict-bearer with figd_ tokens and invalid values
 
@@ -365,8 +376,17 @@
   `config/mcp.example.toml` 补新键说明、连接失败提示覆盖 PAT 场景
 - **连接策略成文**（README + troubleshooting 双语）：① 优先复用 Claude Code / Codex
   （`codex mcp login figma`）已有的远程 **OAuth access token**（不是 PAT）；
-  ② `figd_*` PAT 由 auto 自动走 `X-Figma-Token`；③ 远程走不通时本地桌面 MCP 零 token 兜底（复用桌面登录态）
+  ② 远程走不通时本地桌面 MCP 零 token 兜底（复用桌面登录态）；③ `figd_*` PAT 仅限 REST API
 - **doctor**：新增 `auth token` 检查——报告配置的 token 环境变量是否已设置、auto 实际会生效的鉴权头
+- **实测更正（2026-12-21 星绿洲会话）**：远程 `mcp.figma.com/mcp` **只接受 OAuth**——`figd_*` PAT
+  即使走 `X-Figma-Token` 也 401（`WWW-Authenticate` 明确要求 OAuth）。README/troubleshooting/
+  示例配置/mcp_client 注释同步更正；PAT 仍适用于 Figma REST API（`GET /v1/me` 自查）及接受 PAT 的
+  端点；补充 token 卫生实践（`chmod 600` 文件 + `$(cat)` 注入）
+- **新增 `docs/html-to-figma.md`**（双语）：本地预渲染管线（ferrum + Chrome）、六条实测排版规则
+  （fixed 表格+colgroup、CJK 安全换行、色块摆放、表格禁 emoji、密表改卡片、贴边文本加 `<br>`）、
+  导入后服务端截图复验
+- **`heuristics/figma_pitfalls.md` 新增 5 个 `use_figma` 坑位**（双语）：禁 `page.remove()`、
+  `loadAllPagesAsync` 不可用、跨页移动引用、单次调用原子回滚、导入文本 Arimo/`figma.mixed` 字体
 - **测试**：minitest 4 个 + RSpec 6 个新用例，覆盖 auto 识别、全部显式样式、
   强制 bearer 对 figd_ 的行为与非法值
 
