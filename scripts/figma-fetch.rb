@@ -9,6 +9,7 @@
 #        ruby scripts/figma-fetch.rb "<url>" --what=images --download=true --out_dir=./figma-assets --scale=2
 #        figma-bridge fetch "<url>" --what=meta --depth=2 --out=meta.json
 #        figma-bridge fetch "<url>" --output_format=tree   # 省 token：globalVars 去重 + 位置编码
+#        figma-bridge fetch "<url>" --output_format=tree --budget=2000   # 按重要性排序装预算、超限折叠子树 / rank & fold to fit context
 require_relative "../lib/ruby_figma_bridge"
 require "json"
 require "fileutils"
@@ -24,6 +25,8 @@ ARGS = {
   "scale" => 1,            # images: 导出倍率
   "branches" => nil,       # meta: true/false 透传给 REST
   "output_format" => "json", # what=nodes 的输出格式：json | yaml | tree（省 token，见 DesignFormat）
+  "budget" => nil,       # what=nodes 上下文预算（近似 token 数）：按重要性排序装预算，超限逐级折叠子树
+                          # context budget in approx tokens; over-budget subtrees fold to [collapsed:] lines
   "token" => "",           # 覆盖 PAT（一般用 FIGMA_API_KEY 即可）
   "config" => "",          # 配置文件路径（多级查找见 Config.find）
   "out" => "",             # 非空则把 JSON 写入该文件（默认 stdout）
@@ -119,11 +122,19 @@ module FigmaFetch
     what = (args["what"] || "nodes").to_s
     data = dispatch(client, tgt, args)
 
-    # what=nodes 支持省 token 输出（yaml/tree 走 DesignFormat：CSS 对齐属性名 + globalVars 去重）
+    # what=nodes 支持省 token 输出（yaml/tree 走 DesignFormat：CSS 对齐属性名 + globalVars 去重）；
+    # --budget 时 json 也走 DesignFormat，输出附带 budget/folded 元数据（见 spec/budget_spec.rb）
     ofmt = (args["output_format"] || "json").to_s
+    budget = args["budget"]
+    budget = nil if budget == false || budget.to_s.strip.empty?
+    if what != "nodes" && !budget.nil?
+      warn "⚠️  --budget 仅配合 --what=nodes 生效，已忽略"
+      budget = nil
+    end
     rendered =
-      if what == "nodes" && %w[yaml tree].include?(ofmt)
-        RubyFigmaBridge::DesignFormat.convert(data, format: ofmt)
+      if what == "nodes" && (%w[yaml tree].include?(ofmt) || !budget.nil?)
+        out = RubyFigmaBridge::DesignFormat.convert(data, format: ofmt, budget: budget)
+        out.is_a?(String) ? out : JSON.pretty_generate(out)
       else
         JSON.pretty_generate(data)
       end
@@ -164,6 +175,9 @@ if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
   rescue RubyFigmaBridge::RestError => e
     warn "✗ REST 失败: #{e.message}"
     exit 3
+  rescue RubyFigmaBridge::DesignFormat::Error => e
+    warn "✗ 格式/预算错误: #{e.message}"
+    exit 1
   rescue ArgumentError => e
     warn "✗ 参数错误: #{e.message}"
     exit 1
