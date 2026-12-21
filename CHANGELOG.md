@@ -1,5 +1,44 @@
 # CHANGELOG
 
+## v0.13.0 — Node-ecosystem borrowing: REST direct read, perceptual/batch diff, token-lean formats, proxy
+
+Research-driven release: compared against mature Node tools (Framelink/figma-developer-mcp,
+pixelmatch, reg-cli, FigmaToCode, cursor-talk-to-figma-mcp, style-dictionary) and adopted their
+best ideas in Ruby. Full findings: `docs/node-ecosystem-borrowing.md`.
+
+- **REST direct-read channel** (borrowed from Framelink): new `lib/ruby_figma_bridge/rest_client.rb`
+  + `fetch` command — a `figd_*` PAT against `api.figma.com` (X-Figma-Token) needs no OAuth, no desktop
+  app and consumes **zero MCP quota** (fills the biggest field-measured pain: remote MCP is OAuth-only,
+  Starter ≈ 20 calls/month). Endpoints: nodes/meta/styles/components/variables/images; 429 honors
+  `Retry-After` with exponential backoff; `--download=true` saves rendered images with a directory sandbox;
+  token resolution: explicit > `FIGMA_API_KEY` env > `[figma] api_key_env` > `[figma] api_key`
+- **Perceptual diff** (borrowed from pixelmatch, MIT port): `--metric=perceptual` on the chunky_png driver —
+  YIQ color delta with `maxDelta = 35215·threshold²`, anti-aliased pixel detection ignored by default
+  (`--include_aa=true` to count them), reported as `aa_pixels_ignored`; `--diff_style=annotated` renders
+  pixelmatch-style marks (red = diff, yellow = dark-on-light / AA, 0.1-alpha gray for unchanged,
+  `--diff_mask=true` for a transparent-background mask). bandmean path and vips baseline untouched
+- **Batch diff + reports** (borrowed from reg-cli): new `batch_diff.rb`; `--actual=DIR --expected=DIR
+  --diff_dir=DIR` pairs PNGs by filename, classifies passed/failed/added/deleted, image-level thresholds
+  `--threshold_rate` / `--threshold_pixel`, `--update_baseline=true` accepts new baselines,
+  `--report=report.html` (self-contained, side-by-side thumbnails + badges) and `--json_report`;
+  exit code 2 when anything fails (CI gate)
+- **Token-lean design output** (borrowed from Framelink `--format=tree` + @tmegit CSS-aligned keys):
+  new `design_format.rb`; `fetch --output_format=yaml|tree` — Figma props renamed to CSS habits
+  (`layoutMode→flexDirection`, `itemSpacing→gap`…), repeated style objects deduplicated into a
+  `globalVars` table, tree format encodes `id|name|type` positionally
+- **Assets to disk** (borrowed from Framelink `download_figma_images`): `Util.download_file`
+  (redirect-following, dir sandbox, content-type extension) + `figma-assets --download=true --out_dir=DIR`
+  instead of only emitting curl commands
+- **Responsive frame convention** (borrowed from FigmaToCode): `brief --responsive=true` groups frames
+  named `"<base> @ <width>"` (`Catalog @ 360 / @768px / @ 1200`) into `responsive_variants`
+  (smallest = fallback); off by default to avoid an extra `get_metadata` call
+- **Proxy support** (borrowed from Framelink): `[mcp_servers.figma] proxy = "env" | "none" | "<url>"`;
+  default `env` respects HTTP_PROXY/HTTPS_PROXY/NO_PROXY (exact/suffix/`*` matching); RestClient same;
+  explicit proxy may carry user:pass
+- **Tests**: 308 RSpec examples (new: rest_client 34, figma_fetch 23, perceptual_diff 15, batch_diff 9,
+  design_format 7, util 4, responsive_variants 3, mcp_client proxy 8), minitest all green; bandmean/vips
+  baseline specs unchanged
+
 ## v0.12.7 — Configurable MCP auth header; figd_* PATs auto-routed to X-Figma-Token
 
 - **Bug**: `McpClient#post` hardcoded `Authorization: Bearer`, so Figma personal access tokens
@@ -377,6 +416,42 @@
 # 中文版
 
 # CHANGELOG
+
+## v0.13.0 —— 借鉴 Node 生态：REST 直读、感知/批量 diff、省 token 格式、代理
+
+调研驱动的发布：对标 Node 生态成熟工具（Framelink/figma-developer-mcp、pixelmatch、reg-cli、
+FigmaToCode、cursor-talk-to-figma-mcp、style-dictionary），取其所长用 Ruby 落地。调研全文见
+`docs/node-ecosystem-borrowing.md`。
+
+- **REST 直读通道**（借鉴 Framelink）：新增 `lib/ruby_figma_bridge/rest_client.rb` + `fetch` 命令——
+  `figd_*` PAT 直打 `api.figma.com`（X-Figma-Token），无需 OAuth、无需开桌面端、**完全不占 MCP 额度**
+  （直击实测最大痛点：远程 MCP 仅 OAuth、Starter 约 20 次/月）。端点：nodes/meta/styles/components/
+  variables/images；429 优先读 `Retry-After` 并指数退避；`--download=true` 带目录沙箱落盘渲染图；
+  token 解析顺序：显式参数 > `FIGMA_API_KEY` 环境变量 > `[figma] api_key_env` > `[figma] api_key`
+- **感知 diff**（移植 pixelmatch，MIT 注明出处）：chunky_png 驱动新增 `--metric=perceptual`——
+  YIQ 感知色差（`maxDelta = 35215·threshold²`）、抗锯齿像素默认识别并忽略（`--include_aa=true` 计入），
+  忽略数报告为 `aa_pixels_ignored`；`--diff_style=annotated` 输出 pixelmatch 风格标注图
+  （红=差异、黄=dark-on-light/AA、未变像素 0.1 alpha 淡显、`--diff_mask=true` 透明底差异蒙版）。
+  bandmean 路径与 vips 基线逐字节不变
+- **批量比对 + 报告**（借鉴 reg-cli）：新增 `batch_diff.rb`；`--actual=DIR --expected=DIR --diff_dir=DIR`
+  按文件名配对，分类 passed/failed/added/deleted，图片级阈值 `--threshold_rate` / `--threshold_pixel`，
+  `--update_baseline=true` 接受新基线，`--report=report.html`（自包含：并排缩略图 + 状态徽章）与
+  `--json_report`；有 failed 退出码 2（CI 门禁）
+- **省 token 设计输出**（借鉴 Framelink `--format=tree` + @tmegit 的 CSS 对齐属性名）：新增
+  `design_format.rb`；`fetch --output_format=yaml|tree`——Figma 属性名映射为 CSS 习惯
+  （`layoutMode→flexDirection`、`itemSpacing→gap`…），重复样式抽 `globalVars` 去重，
+  tree 格式按 `id|name|type` 位置编码
+- **资产直接落盘**（借鉴 Framelink `download_figma_images`）：`Util.download_file`
+  （跟随重定向、目录沙箱、Content-Type 补扩展名）+ `figma-assets --download=true --out_dir=DIR`，
+  不再只生成 curl 命令
+- **响应式 frame 约定**（借鉴 FigmaToCode）：`brief --responsive=true` 把 `"<基名> @ <宽度>"` 命名的
+  frame（`Catalog @ 360 / @768px / @ 1200`）归组为 `responsive_variants`（最小宽度为 fallback）；
+  默认关闭以免多打一次 `get_metadata`
+- **代理支持**（借鉴 Framelink）：`[mcp_servers.figma] proxy = "env" | "none" | "<url>"`；默认 `env`
+  尊重 HTTP_PROXY/HTTPS_PROXY/NO_PROXY（精确/后缀/`*` 匹配）；RestClient 同款；显式代理支持 user:pass
+- **测试**：RSpec 308 examples（新增 rest_client 34、figma_fetch 23、perceptual_diff 15、batch_diff 9、
+  design_format 7、util 4、responsive_variants 3、mcp_client 代理 8），minitest 全绿；
+  bandmean/vips 基线用例未动
 
 ## v0.12.7 — MCP 鉴权头可配置；figd_ 个人访问令牌自动走 X-Figma-Token
 

@@ -13,6 +13,7 @@ ARGS = {
   "url" => "https://www.figma.com/design/REPLACE_ME/FileName?node-id=1-2",
   "out_dir" => "brief-out",
   "with_motion" => false,
+  "responsive" => false,   # true=识别 "Name @ 360" 响应式 frame 约定（多打一次 get_metadata）
   "languages" => "typescript",
   "frameworks" => "react"
 }
@@ -28,6 +29,7 @@ def main
                                   languages: ARGS["languages"],
                                   frameworks: ARGS["frameworks"],
                                   with_motion: ARGS["with_motion"] == true,
+                                  responsive_check: ARGS["responsive"] == true || ARGS["responsive"].to_s == "true",
                                   # 截图在 lib 层落地为 PNG，brief.json 只存路径/尺寸元数据，避免 JSON 膨胀
                                   screenshot_out: File.join(ARGS["out_dir"], "design.png"))
 

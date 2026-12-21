@@ -220,6 +220,65 @@ RSpec.describe RubyFigmaBridge::McpClient do
     end
   end
 
+  describe "proxy resolution (v0.13.0)" do
+    PROXY_KEYS = %w[HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy].freeze
+    around(:each) do |ex|
+      saved = PROXY_KEYS.to_h { |k| [k, ENV[k]] }
+      PROXY_KEYS.each { |k| ENV.delete(k) }
+      ex.run
+    ensure
+      saved.each { |k, v| v.nil? ? ENV.delete(k) : ENV[k] = v }
+    end
+
+    def client_for(url, proxy: "env")
+      described_class.new(url: url, proxy: proxy)
+    end
+
+    it "no proxy env means direct connection" do
+      expect(client_for("https://mcp.figma.com/mcp").send(:proxy_for_target)).to be_nil
+    end
+
+    it "picks HTTPS_PROXY for https targets" do
+      ENV["HTTPS_PROXY"] = "http://127.0.0.1:7890"
+      pr = client_for("https://mcp.figma.com/mcp").send(:proxy_for_target)
+      expect([pr.host, pr.port]).to eq(["127.0.0.1", 7890])
+    end
+
+    it "picks HTTP_PROXY for http targets" do
+      ENV["HTTP_PROXY"] = "http://proxy.internal:8080"
+      pr = client_for("http://127.0.0.1:3845/mcp").send(:proxy_for_target)
+      expect(pr.host).to eq("proxy.internal")
+    end
+
+    it "NO_PROXY suffix match bypasses proxy" do
+      ENV["HTTPS_PROXY"] = "http://127.0.0.1:7890"
+      ENV["NO_PROXY"] = "localhost,.figma.com"
+      expect(client_for("https://mcp.figma.com/mcp").send(:proxy_for_target)).to be_nil
+    end
+
+    it "NO_PROXY * bypasses everything" do
+      ENV["HTTPS_PROXY"] = "http://127.0.0.1:7890"
+      ENV["NO_PROXY"] = "*"
+      expect(client_for("https://mcp.figma.com/mcp").send(:proxy_for_target)).to be_nil
+    end
+
+    it "proxy=none ignores env vars" do
+      ENV["HTTPS_PROXY"] = "http://127.0.0.1:7890"
+      expect(client_for("https://mcp.figma.com/mcp", proxy: "none").send(:proxy_for_target)).to be_nil
+    end
+
+    it "explicit proxy URL wins over env" do
+      ENV["HTTPS_PROXY"] = "http://127.0.0.1:7890"
+      pr = client_for("https://mcp.figma.com/mcp", proxy: "http://user:pass@explicit.test:3128").send(:proxy_for_target)
+      expect([pr.host, pr.port, pr.user]).to eq(["explicit.test", 3128, "user"])
+    end
+
+    it "rejects invalid explicit proxy" do
+      expect { client_for("https://mcp.figma.com/mcp", proxy: "ht tp://::bad") }
+        .to raise_error(RubyFigmaBridge::McpError, /proxy/)
+    end
+  end
+
   describe "protocol version" do
     it "defaults to 2025-06-18" do
       expect(described_class::PROTOCOL_VERSION).to eq("2025-06-18")

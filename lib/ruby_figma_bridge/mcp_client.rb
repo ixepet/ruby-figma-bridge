@@ -38,7 +38,9 @@ module RubyFigmaBridge
 
     attr_reader :session_id, :server_info
 
-    def initialize(url:, bearer_token: nil, auth_header: "auto", name: "figma-bridge", version: "0.1.0")
+    # proxy: "env"（默认，尊重 HTTP_PROXY/HTTPS_PROXY/NO_PROXY 环境变量）
+    #        | "none"（无视环境变量直连）| 显式代理 URL（http://host:port）
+    def initialize(url:, bearer_token: nil, auth_header: "auto", name: "figma-bridge", version: "0.1.0", proxy: "env")
       style = AUTH_STYLES[auth_header.to_s.downcase.strip]
       unless style
         raise McpError, "未知的 auth_header: #{auth_header.inspect}（可选 auto / bearer / x-figma-token / none）"
@@ -46,6 +48,16 @@ module RubyFigmaBridge
       @uri = URI.parse(url)
       @bearer_token = bearer_token
       @auth_style = style
+      @proxy_opt = proxy.to_s.strip
+      if %w[env none].include?(@proxy_opt.downcase)
+        @proxy_opt = @proxy_opt.downcase
+      elsif !@proxy_opt.empty?
+        begin
+          URI.parse(@proxy_opt)
+        rescue URI::InvalidURIError
+          raise McpError, "无效的 proxy 值: #{@proxy_opt.inspect}（可选 env / none / http://host:port）"
+        end
+      end
       @client_info = { "name" => name, "version" => version }
       @session_id = nil
       @server_info = nil
@@ -110,8 +122,46 @@ module RubyFigmaBridge
 
     # 注意：每次 post 新建 Net::HTTP 连接，不复用。CLI 单次命令调用次数少时没问题；
     # 如需批量高频调用（如 brief 串行补拉），可改为复用连接——当前 @next_id 非原子，暂不支持多线程并发。
+    # 解析生效代理：proxy="none" 直连；显式 URL 优先；"env"（默认）按目标 scheme 查
+    # HTTPS_PROXY/HTTP_PROXY（大小写都认），NO_PROXY 命中目标主机则直连。
+    def proxy_for_target
+      return nil if @proxy_opt == "none"
+      unless @proxy_opt.empty? || @proxy_opt == "env"
+        return URI.parse(@proxy_opt)
+      end
+      env_key = @uri.scheme == "https" ? %w[HTTPS_PROXY https_proxy] : %w[HTTP_PROXY http_proxy]
+      raw = env_key.map { |k| ENV[k] }.find { |v| v && !v.strip.empty? }
+      return nil unless raw
+      return nil if no_proxy_hit?
+      URI.parse(raw.strip)
+    rescue URI::InvalidURIError
+      warn "忽略无法解析的 proxy 配置: #{(@proxy_opt.empty? ? raw : @proxy_opt).to_s[0, 120]}"
+      nil
+    end
+
+    # NO_PROXY 匹配：* 全匹配；条目支持 .example.com / example.com / 前缀点省略 与端口剥离
+    def no_proxy_hit?
+      pattern = (%w[NO_PROXY no_proxy].map { |k| ENV[k] }.find { |v| v && !v.strip.empty? }) || ""
+      host = @uri.host.to_s.downcase
+      pattern.split(",").map(&:strip).reject(&:empty?).any? do |entry|
+        entry = entry.downcase
+        next true if entry == "*"
+        entry = entry.sub(/^\./, "")
+        host == entry || host.end_with?(".#{entry}")
+      end
+    end
+
     def post(body)
-      http = Net::HTTP.new(@uri.host, @uri.port)
+      pr = proxy_for_target
+      http = if pr
+               Net::HTTP.new(@uri.host, @uri.port, pr.host, pr.port)
+             else
+               Net::HTTP.new(@uri.host, @uri.port)
+             end
+      if pr && pr.user && !pr.user.empty?
+        http.proxy_user = URI.decode_www_form_component(pr.user)
+        http.proxy_pass = pr.password ? URI.decode_www_form_component(pr.password) : nil
+      end
       http.use_ssl = (@uri.scheme == "https")
       http.read_timeout = 120
       req = Net::HTTP::Post.new(@uri.request_uri.empty? ? "/" : @uri.request_uri)
