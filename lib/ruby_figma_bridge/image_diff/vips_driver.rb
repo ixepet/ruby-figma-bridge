@@ -109,8 +109,11 @@ module RubyFigmaBridge
         self.class.normalize_rgb(src, dst)
       end
 
+      # v0.14.0 regions/crops 参数仅为签名对齐透传：vips CLI 拿不到像素级掩码，
+      # regions 恒为 nil（调用方按 nil 走 DiffAttribution 整体兜底），crops 忽略。
       def compare(design:, render:, out: "diff.png", threshold: 8, max_pixels: nil,
-                  metric: "bandmean", include_aa: false, diff_style: "heatmap", diff_mask: false)
+                  metric: "bandmean", include_aa: false, diff_style: "heatmap", diff_mask: false,
+                  regions: true, crops: nil)
         # vips 驱动保持基线原样：感知度量/标注图仅 chunky_png 支持，显式报错不静默降级
         if metric.to_s == "perceptual" || diff_style.to_s == "annotated" || diff_mask
           raise RubyFigmaBridge::DiffError,
@@ -194,6 +197,7 @@ module RubyFigmaBridge
             metric: "bandmean",
             aa_pixels_ignored: 0,
             diff_style: "heatmap",
+            regions: nil, # vips CLI 无像素级掩码，区域化感知恒为 nil
             resize: {
               needed: needed,
               method: needed ? "vips_lanczos3" : nil,

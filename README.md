@@ -148,6 +148,8 @@ figma-bridge/
 │       ├── session_diff.rb         # ★ Session snapshot diff engine (detects human modifications; core of figma-sync)
 │       ├── pixel_diff.rb           # ★ Pixel-diff compatibility facade (dual drivers: auto/vips/chunky_png)
 │       ├── batch_diff.rb           # ★ Directory-level batch comparison + HTML/JSON reports + baseline update (reg-cli style)
+│       ├── diff_regions.rb         # ★ Connected-component segmentation of the mismatch mask (8-neighbor BFS + merge + rank)
+│       ├── diff_classify.rb        # ★ Region → text attribution: missing/extra/offset(dx,dy)/color(#hex→#hex)/text_edge for weak-vision models
 │       ├── image_diff/             # ★ Diff drivers: driver/selector/vips_driver/chunky_png_driver (perceptual YIQ + AA detection in chunky_png)
 │       ├── brief.rb                # Brief generation logic
 │       ├── js_kit.rb               # ★ Figma Plugin API JS toolkit (injected for write operations)
@@ -173,7 +175,7 @@ figma-bridge/
 │   ├── figma-shaders.rb            # Shader library management (fill/effect)
 │   ├── figma-plugins.rb            # Generative plugin library management
 │   ├── figma-skill.rb              # Create a personal Custom Skill (preview first, confirm with --yes)
-│   ├── figma-diff.rb               # ★ Pixel diff: single pair or batch dirs (--metric=bandmean|perceptual, --diff_style=heatmap|annotated, --report/--json_report/--update_baseline)
+│   ├── figma-diff.rb               # ★ Pixel diff: single pair or batch dirs; --json emits top_regions text attribution (--regions/--crops)
 │   ├── figma-verify.rb             # ★ Fidelity acceptance pipeline: multi-breakpoint screenshots + per-breakpoint diff + markdown acceptance report
 │   ├── figma-lint.rb               # ★ Layer organization lint: rules R1-R8 check the structure tree, markdown report, exit code 1 on error (CI gate)
 │   ├── figma-snapshot.rb           # ★ End-of-round snapshot: metadata + timestamp + git commit → docs/snapshots/
@@ -307,8 +309,8 @@ The standard SOP lives in `docs/sop.md` (v0.5: pre-work sampling gate + layer or
 
 **3. Tests** (two suites in parallel):
 ```bash
-./run_tests.sh    # minitest suite (system Ruby 2.6.10): 10 files, 279 assertions, all green
-./run_specs.sh    # RSpec suite (rbenv Ruby 4.0.9): 17 spec files, 308 examples, all green
+./run_tests.sh    # minitest suite (system Ruby 2.6.10): 10 files, all green
+./run_specs.sh    # RSpec suite (rbenv Ruby 4.0.9): 19 spec files, 343 examples, all green
 ```
 - **minitest** (`test/`): runs on the system Ruby 2.6.10, covering config, pixel diff, script integrity, MCP end-to-end flows, etc.
 - **RSpec** (`spec/`): runs on rbenv Ruby 4.0.9 (RSpec 3.13), covering args/figma_url/layer_lint/session_diff/mcp_client/pixel_diff/config plus the image_diff driver suites (selector / vips / chunky_png / consistency); vips-only examples skip when vips is unavailable, chunky examples skip when the gem is missing
@@ -338,6 +340,19 @@ FIGMA_API_KEY=figd_xxx ruby-figma-bridge fetch --file_key=K --what=meta --depth=
 ```
 Config additions: `[mcp_servers.figma] proxy = "env" | "none" | "<url>"` (HTTP_PROXY/HTTPS_PROXY/NO_PROXY respected by default);
 `[figma] api_key_env` / `api_key` for the REST channel.
+
+**2.9 v0.14.0 — region-aware diff (pixels → text for weak-vision models)**:
+```bash
+./bin/ruby-figma-bridge diff --design=a.png --render=b.png --json
+# top_regions now carries real per-region attribution, e.g.:
+#   #1 color   bbox 120,20 50x40  "当前均色 #3CC85A，目标 #F0503C（色差 218.4）" → set_fill
+#   #2 offset  bbox 20,20 6x60    "整体右移 6px（渲染相对设计），检查 margin/padding" → move
+./bin/ruby-figma-bridge diff --design=a.png --render=b.png --crops=diff-crops   # + per-region design/render/diff crops
+./bin/ruby-figma-bridge diff --design=a.png --render=b.png --regions=false      # skip clustering (old behavior)
+```
+The chunky_png driver records the mismatch mask inside its existing loop (bandmean & perceptual);
+connected components are merged/ranked, then classified missing/extra → offset (exact dx,dy) →
+color (hex pair) → text_edge. `DiffAttribution`'s previously dead `regions` branch is now live.
 
 ## 5. The Full Landscape of Figma's Open Capabilities and How to Exploit Them (added in v0.2)
 
@@ -510,6 +525,8 @@ figma-bridge/
 │       ├── session_diff.rb         # ★会话快照差异引擎（人类修改检测，figma-sync 的核心）
 │       ├── pixel_diff.rb           # ★像素 diff 兼容门面（双驱动 auto/vips/chunky_png）
 │       ├── batch_diff.rb           # ★目录级批量比对 + HTML/JSON 报告 + 基线更新（借鉴 reg-cli）
+│       ├── diff_regions.rb         # ★mismatch 掩码连通域切分（8-邻域 BFS + 碎片合并 + 排序）
+│       ├── diff_classify.rb        # ★区域→文字归因：missing/extra/offset(dx,dy)/color(#hex→#hex)/text_edge，专为弱视觉模型
 │       ├── image_diff/             # ★diff 驱动：driver/selector/vips_driver/chunky_png_driver（chunky_png 含 perceptual YIQ + 抗锯齿忽略）
 │       ├── brief.rb                # brief 生成逻辑
 │       ├── js_kit.rb               # ★Figma Plugin API JS 工具包（写操作注入）
@@ -535,7 +552,7 @@ figma-bridge/
 │   ├── figma-shaders.rb            # Shader 库管理（fill/effect）
 │   ├── figma-plugins.rb            # 生成式插件库管理
 │   ├── figma-skill.rb              # 创建个人 Custom Skill（先预览，--yes 确认）
-│   ├── figma-diff.rb               # ★像素 diff：单对或目录批量（--metric=bandmean|perceptual、--diff_style=heatmap|annotated、--report/--json_report/--update_baseline）
+│   ├── figma-diff.rb               # ★像素 diff：单对或目录批量；--json 输出 top_regions 文字归因（--regions/--crops）
 │   ├── figma-verify.rb             # ★还原度验收流水线：多断点截图 + 逐个 diff + markdown 验收报告
 │   ├── figma-lint.rb               # ★图层组织体检：R1-R8 规则检查结构树，markdown 报告，error 时退出码 1（CI 门禁）
 │   ├── figma-snapshot.rb           # ★轮末快照：metadata + 时间戳 + git commit → docs/snapshots/
@@ -664,8 +681,8 @@ ruby bin/figma figma-doctor --ping=true
 
 **3. 测试**（双套件并行）：
 ```bash
-./run_tests.sh    # minitest 套件（系统 Ruby 2.6.10）：10 个文件，279 断言全绿
-./run_specs.sh    # RSpec 套件（rbenv Ruby 4.0.9）：17 个 spec 文件，308 examples 全绿
+./run_tests.sh    # minitest 套件（系统 Ruby 2.6.10）：10 个文件全绿
+./run_specs.sh    # RSpec 套件（rbenv Ruby 4.0.9）：19 个 spec 文件，343 examples 全绿
 ```
 - **minitest**（`test/`）：在系统 Ruby 2.6.10 上运行，覆盖配置、像素 diff、脚本完整性、MCP 端到端等
 - **RSpec**（`spec/`）：在 rbenv Ruby 4.0.9 上运行（RSpec 3.13），覆盖 args/figma_url/layer_lint/session_diff/mcp_client/pixel_diff/config 与 image_diff 驱动套件（selector/vips/chunky/一致性）；无 vips 时 vips 用例自动 skip，无 chunky_png gem 时 chunky 用例自动 skip
@@ -696,6 +713,19 @@ FIGMA_API_KEY=figd_xxx ruby-figma-bridge fetch --file_key=K --what=meta --depth=
 ```
 配置新增：`[mcp_servers.figma] proxy = "env" | "none" | "<url>"`（默认尊重 HTTP_PROXY/HTTPS_PROXY/NO_PROXY）；
 REST 通道用 `[figma] api_key_env` / `api_key`。
+
+**2.9 v0.14.0 —— 区域化感知 diff（像素→文字，专为弱视觉模型）**：
+```bash
+./bin/ruby-figma-bridge diff --design=a.png --render=b.png --json
+# top_regions 现在是真实的逐区域归因，例如：
+#   #1 color   bbox 120,20 50x40  "当前均色 #3CC85A，目标 #F0503C（色差 218.4）" → set_fill
+#   #2 offset  bbox 20,20 6x60    "整体右移 6px（渲染相对设计），检查 margin/padding" → move
+./bin/ruby-figma-bridge diff --design=a.png --render=b.png --crops=diff-crops   # 另存每区域三图裁片
+./bin/ruby-figma-bridge diff --design=a.png --render=b.png --regions=false      # 关闭聚类（旧行为）
+```
+chunky_png 驱动在既有循环内记 mismatch 掩码（bandmean/perceptual 均可）；连通域合并排序后按
+missing/extra → offset（精确 dx,dy）→ color（色值对）→ text_edge 短路判定。
+`DiffAttribution` 此前无人供数的 `regions` 死分支自此激活。
 
 ## 五、Figma 开放能力全景与"巧妙利用"（v0.2 新增）
 

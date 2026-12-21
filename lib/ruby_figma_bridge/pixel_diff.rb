@@ -4,6 +4,8 @@
 #   - --driver=auto|vips|chunky_png；显式 vips 而 vips 缺失时报错不降级
 # v0.13.0：chunky_png 驱动新增 metric=perceptual（pixelmatch 语义：YIQ 感知色差、
 #   抗锯齿忽略、annotated 标注图）；vips 收到这些选项时显式报错，bandmean 基线不变。
+# v0.14.0：区域化感知（像素→文字归因）——regions/crops 参数透传驱动，chunky_png 产出
+#   Result.regions（连通域 + missing/extra/offset/color/text_edge 判定），vips 恒 nil。
 # 旧调用方（figma-diff / figma-verify / doctor / 测试）签名不变。
 
 require_relative "image_diff/driver"
@@ -22,11 +24,14 @@ module RubyFigmaBridge
     #            perceptual 为 pixelmatch 的 0-1（默认 0.1）; driver: auto|vips|chunky_png;
     # max_pixels: chunky_png 大图护栏（默认 4_000_000，vips 驱动忽略）;
     # metric: bandmean|perceptual; include_aa: perceptual 下是否计入抗锯齿像素（默认忽略）;
-    # diff_style: heatmap|annotated（annotated 仅 perceptual）; diff_mask: annotated 背景透明（仅 annotated）。
+    # diff_style: heatmap|annotated（annotated 仅 perceptual）; diff_mask: annotated 背景透明（仅 annotated）;
+    # regions: v0.14.0 区域化感知开关（默认开，仅 chunky_png 产出，vips 恒 nil）;
+    # crops: 非空目录则把 top 区域从 design/render/diff 三图裁片存盘（仅 chunky_png）。
     # 返回 Hash：旧字段全部保留，新增 driver / fallback_used / effective_samples / resize /
-    # metric / aa_pixels_ignored / diff_style。
+    # metric / aa_pixels_ignored / diff_style / regions。
     def compare(design:, render:, out: "diff.png", threshold: nil, driver: "auto", max_pixels: nil,
-                metric: "bandmean", include_aa: false, diff_style: "heatmap", diff_mask: false)
+                metric: "bandmean", include_aa: false, diff_style: "heatmap", diff_mask: false,
+                regions: true, crops: nil)
       raise DiffError, "设计图不存在: #{design}" unless File.exist?(design)
       raise DiffError, "渲染图不存在: #{render}" unless File.exist?(render)
 
@@ -52,7 +57,8 @@ module RubyFigmaBridge
       drv, fallback = ImageDiff::Selector.resolve(driver: driver)
       result = drv.compare(design: design, render: render, out: out, threshold: threshold,
                            max_pixels: max_pixels, metric: metric, include_aa: !!include_aa,
-                           diff_style: diff_style, diff_mask: !!diff_mask)
+                           diff_style: diff_style, diff_mask: !!diff_mask,
+                           regions: regions != false, crops: crops)
       result.fallback_used = fallback
       result.to_h_compat
     end
