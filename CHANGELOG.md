@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## v0.16.1 — Session robustness: atomic writes, index flock, structured resolution provenance
+
+Two edge cases raised in the v0.16.0 review, fixed rather than documented:
+
+- **Atomic writes**: `session.json`, `index.json` and migrate targets now go through
+  `SessionState.atomic_write` (same-directory tmp + rename) — a crash or concurrent writer can no
+  longer leave half-written JSON (corruption-rebuild stays as the last resort)
+- **Index locking**: `index_upsert!`/`index_remove!` run their read-modify-write under
+  `flock` on `sessions/.index.lock` — no more lost updates or `default` flapping between
+  concurrent processes; filesystems without lock support degrade gracefully to unlocked
+- **Resolution provenance** (weak models don't read stderr): new
+  `SessionState.resolve_info` returns `{path, resolved_by ∈ explicit/url/node/sole/default/newest/
+  legacy/none, candidates: [...]}`; `resolve` delegates unchanged. `state --json` and `run` output
+  now carry `session_resolution`; when the hit is non-exact (default/newest/legacy with ≥2
+  candidates), `run`'s `next_action` is prefixed with a warning and `--distill` embeds it in the
+  status line — the structured output itself says "I was not precisely matched", so the model can
+  stop or ask instead of silently writing progress into the wrong frame
+- **Tests**: 459 RSpec examples (+7 session_robustness: tmp-free atomic writes, flock smoke,
+  every resolved_by level, distill warning); legacy specs untouched
+
 ## v0.16.0 — Multi-node sessions: per-frame state with a top-level index
 
 Real design work iterates several frames in one file; the single `session.json` forced
@@ -523,6 +543,22 @@ best ideas in Ruby. Full findings: `docs/node-ecosystem-borrowing.md`.
 # 中文版
 
 # CHANGELOG
+
+## v0.16.1 —— 会话健壮性：原子写、索引 flock、命中方式结构化透出
+
+v0.16.0 评审提出的两个边界，直接修掉而非只记文档：
+
+- **原子写**：`session.json`、`index.json`、migrate 目标文件统一走 `SessionState.atomic_write`
+  （同目录 tmp + rename）——崩溃或并发写不再可能留下半截 JSON（损坏重建保留作最后防线）
+- **索引加锁**：`index_upsert!`/`index_remove!` 的读-改-写全程持 `sessions/.index.lock` 的
+  `flock`——消除并发丢更新与 default 抖动；不支持锁的文件系统自动降级为无锁继续
+- **命中方式透出**（弱模型不看 stderr）：新增 `SessionState.resolve_info` 返回
+  `{path, resolved_by ∈ explicit/url/node/sole/default/newest/legacy/none, candidates}`，
+  `resolve` 原样委托。`state --json` 与 `run` 输出携带 `session_resolution`；非精确命中
+  （default/newest/legacy 且候选 ≥2）时 `run` 的 `next_action` 前置警示、`--distill` 现状行内嵌
+  警示——结构化输出自己说明"我不是精确命中"，模型才有机会停下来问而不是把进度写进错误 frame
+- **测试**：RSpec 459 examples（+7 session_robustness：无 tmp 残留、flock 冒烟、逐级
+  resolved_by、distill 警示）；旧 spec 零改动
 
 ## v0.16.0 —— 多节点会话：每 frame 独立状态 + 顶层索引
 

@@ -26,6 +26,7 @@ module FigmaRun
     "out_dir" => nil,         # 缺省 rounds 目录（sessions 布局含 <node-safe>/ 子目录，legacy 为 round-<n>/）
     "session" => nil,         # 会话文件位置覆盖（resolve ① 最高优先）
     "url" => nil,             # v0.16.0 节点 URL：用于 resolve ② 精确命中对应会话
+    "node" => nil,            # v0.16.1 节点选择（resolve ③，"1-2"≡"1:2"）
     "distill" => false        # 只输出三行（目标/现状/下一步）
   }
 
@@ -98,7 +99,9 @@ module FigmaRun
   # 返回 [status_hash, exit_code]
   def pipeline(args, differ: nil)
     # v0.16.0 会话定位：--session 显式 > --url 精确命中索引 > 唯一会话 > default > legacy
-    st_sp = RubyFigmaBridge::SessionState.resolve(explicit: args["session"], url: args["url"])
+    # v0.16.1 改用 resolve_info：命中方式随输出结构化返回（session_resolution）
+    resolution = RubyFigmaBridge::SessionState.resolve_info(explicit: args["session"], url: args["url"], node: args["node"])
+    st_sp = resolution[:path]
     if st_sp.nil?
       return [RubyFigmaBridge::Status.blocked(
         code: "SESSION_NOT_INITIALIZED",
@@ -195,9 +198,15 @@ module FigmaRun
       recipe_draft_notes: draft_notes(ops),
       round_dir: out_dir,
       session: st_sp,
+      # v0.16.1：命中方式结构化返回；非精确命中时 next_action 前置警示，模型一定看得到
+      session_resolution: { resolved_by: resolution[:resolved_by], path: st_sp,
+                            candidates: resolution[:candidates] },
       phase: st.data["phase"],
       goal: st.data["goal"]
     )
+    if %w[default newest legacy].include?(resolution[:resolved_by]) && resolution[:candidates].size >= 2
+      result = result.merge(next_action: "⚠会话按 #{resolution[:resolved_by]} 命中（共 #{resolution[:candidates].size} 个候选，先确认 --node 再执行）｜#{next_action}")
+    end
     [result, pass ? 0 : 2]
   end
 
@@ -206,6 +215,8 @@ module FigmaRun
     if truthy?(ARGS["distill"])
       goal = status[:goal] || "(未设)"
       now = "phase=#{status[:phase] || "-"}；mismatch #{status[:mismatch_pct] || "-"}% #{status[:status] == RubyFigmaBridge::Status::DONE ? "pass" : "fail"}"
+      sr = status[:session_resolution]
+      now += "；⚠会话按 #{sr[:resolved_by]} 命中（#{Array(sr[:candidates]).size} 个候选，用 --node 指定）" if sr && %w[default newest legacy].include?(sr[:resolved_by]) && Array(sr[:candidates]).size >= 2
       puts "目标: #{goal}\n现状: #{now}\n下一步: #{status[:next_action]}"
     else
       puts JSON.pretty_generate(status)

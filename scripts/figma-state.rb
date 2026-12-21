@@ -106,11 +106,17 @@ module FigmaState
     end
   end
 
-  # 三行蒸馏格式（强 agent 调弱模型的回传）
-  def distill_text(data, status)
+  # 三行蒸馏格式（强 agent 调弱模型的回传）。
+  # v0.16.1：非精确命中（default/newest/legacy）时在"现状"行内嵌警示——三行格式不变，
+  # 但模型一定看得到"会话不是按 URL/node 精确选出的"。
+  def distill_text(data, status, resolution = nil)
     ld = data["last_diff"]
     now = "phase=#{data["phase"]}；已记录 #{rounds_count(data)} 轮"
     now += ld ? "；上次 diff mismatch #{ld["mismatch_pct"]}% #{ld["pass"] ? "pass" : "fail"}" : "；尚无 diff 记录"
+    if resolution && %w[default newest legacy].include?(resolution[:resolved_by])
+      n = Array(resolution[:candidates]).size
+      now += "；⚠会话按 #{resolution[:resolved_by]} 命中（非精确匹配#{n >= 2 ? "，共 #{n} 个候选，用 --node 指定或先问用户" : ""}）"
+    end
     goal = data["goal"] || (data["journal_memory"] && data["journal_memory"]["goal"]) || "(未设)"
     "目标: #{goal}\n现状: #{now}\n下一步: #{status[:next_action]}"
   end
@@ -248,17 +254,22 @@ module FigmaState
     legacy = truthy?(args["legacy"])
 
     # 路径解析：--session 显式最高；--init/--reset 走 new_session_path（sessions/ 新布局，
-    # --legacy=true 保留旧单文件）；其余命令走 resolve 七级兜底
+    # --legacy=true 保留旧单文件）；其余命令走 resolve 七级兜底。
+    # v0.16.1：改用 resolve_info 记录命中方式与候选，随 --json/distill 结构化输出——
+    # 弱模型不读 stderr 也能看出"我不是精确命中"，有机会停下来问或补 --node。
+    resolution = { resolved_by: "explicit", candidates: [] }
     path =
       if explicit
         explicit
       elsif legacy && (init_wanted || reset)
+        resolution = { resolved_by: "legacy_flag", candidates: [] }
         ss.default_path
       elsif init_wanted
+        resolution = { resolved_by: "init", candidates: [] }
         ss.new_session_path(base, url: url, node: node)
       else
-        resolved = ss.resolve(explicit: nil, url: url, node: node, base_dir: base)
-        resolved || ss.default_path # 全落空：留给下面 load nil → 未初始化引导（消息用默认路径）
+        resolution = ss.resolve_info(url: url, node: node, base_dir: base)
+        resolution[:path] || ss.default_path # 全落空：留给下面 load nil → 未初始化引导（消息用默认路径）
       end
 
     st, err = load_state(path)
@@ -306,8 +317,11 @@ module FigmaState
     end
 
     status = status_for(st.data, st.path)
+                   .merge(session_resolution: { resolved_by: resolution[:resolved_by],
+                                                path: st.path,
+                                                candidates: resolution[:candidates] })
     out = if truthy?(args["distill"])
-            distill_text(st.data, status)
+            distill_text(st.data, status, resolution)
           elsif truthy?(args["json"])
             JSON.pretty_generate(status)
           else
