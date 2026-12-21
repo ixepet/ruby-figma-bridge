@@ -42,6 +42,15 @@ auth_header = "auto"
 name = "ruby-figma-bridge"
 version = "0.8.0"
 
+# ---- Figma REST API 直读通道（RestClient / figma-fetch）----
+# 纯 PAT + api.figma.com，不占 MCP 额度、任何套餐可用（借鉴 Framelink/figma-developer-mcp）。
+# token 解析顺序：显式参数 > ENV["FIGMA_API_KEY"] > 本段 api_key_env 指向的变量 > api_key。
+# PAT 获取：Figma → Settings → Security → Personal access tokens（figd_ 开头）。
+# 注意：不要把真实 token 提交进仓库，优先用 api_key_env 指向环境变量。
+[figma]
+api_key = ""                    # 直接写 PAT（不推荐入库）
+api_key_env = "FIGMA_API_KEY"   # 或指定要读取的环境变量名（可换成自定义名字）
+
 [defaults.screenshot]
 max_dimension = 2048
 enable_base64_response = true   # 沙箱/无 curl 场景必须内联 base64
@@ -51,6 +60,7 @@ client_languages = "typescript"
 
 [skills]
 "figma-pages" = "scripts/figma-pages.rb"
+"figma-fetch" = "scripts/figma-fetch.rb"
 "figma-inspect" = "scripts/figma-inspect.rb"
 "figma-design-to-code" = "scripts/figma-design-to-code.rb"
 "figma-tokens" = "scripts/figma-tokens.rb"
