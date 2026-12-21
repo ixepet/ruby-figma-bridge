@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## v0.12.4 — chunky_png image diff driver with automatic vips fallback
+
+- **Dual-driver architecture**: added `lib/ruby_figma_bridge/image_diff/` (driver interface / selector /
+  vips_driver / chunky_png_driver); `pixel_diff.rb` becomes a compatibility facade, old signatures and fields unchanged
+- **Driver selection**: `--driver=auto|vips|chunky_png` (default auto) plus the `RUBY_FIGMA_BRIDGE_IMAGE_DIFF_DRIVER` env
+  override; auto prefers vips and falls back to chunky_png when missing (stderr warns once);
+  an explicit `--driver=vips` without vips exits 1 with install hints instead of silently downgrading
+- **chunky_png driver**: pure Ruby, zero external binaries; normalization aligned with the vips baseline measured in Stage 0
+  (grayscale exact copy without gamma, RGBA black-background `rgb*a/255`); mismatch uses strict `> threshold`;
+  size alignment via bilinear with `resize.method` recorded; `--max-pixels` guard (default 4,000,000)
+- **New fields (additive)**: `diff --json` gains `driver` / `fallback_used` / `effective_samples` / `resize`;
+  `doctor --json` gains the `image_diff` block; installing the gem alone now makes doctor and basic diff work without vips
+- **Dependency**: `chunky_png >= 1.4, < 2.0` joins the gem runtime dependencies (lazily required; the vips path never loads it)
+- **Tests**: Stage 0 fixture forensics (`spec/fixtures/images/` + baseline JSON + `docs/reports/2026-12-21-image-diff-baseline.md`);
+  new selector / chunky_png / vips driver specs; same-size metrics match the vips baseline within tolerance
+
 ## v0.12.3 — Bilingual documentation (English first, Chinese second)
 
 - **Docs**: all 15 Markdown documents now carry full English translations; each file is structured as
@@ -302,6 +318,22 @@
 # 中文版
 
 # CHANGELOG
+
+## v0.12.4 — chunky_png 图像 diff 驱动与 vips 自动回退
+
+- **双驱动架构**：新增 `lib/ruby_figma_bridge/image_diff/`（driver 接口 / selector / vips_driver /
+  chunky_png_driver）；`pixel_diff.rb` 改为兼容门面，旧签名与旧字段不变
+- **驱动选择**：`--driver=auto|vips|chunky_png`（默认 auto）+ `RUBY_FIGMA_BRIDGE_IMAGE_DIFF_DRIVER`
+  环境变量覆盖；auto 优先 vips、缺失自动回退 chunky_png（stderr 一次性警告）；
+  显式 `--driver=vips` 而 vips 缺失时退出码 1 并给安装提示，不静默降级
+- **chunky_png 驱动**：纯 Ruby 零外部二进制；归一化按 Stage 0 实测基线对齐（灰度精确复制无 gamma、
+  RGBA 黑底 `rgb*a/255`）；不一致判定严格大于阈值；尺寸不一致走双线性并记录 `resize.method`；
+  `--max-pixels` 护栏（默认 4,000,000）
+- **JSON 新字段（纯加法）**：`diff --json` 增 `driver` / `fallback_used` / `effective_samples` / `resize`；
+  `doctor --json` 增 `image_diff` 块；只装 gem 无 vips 也能跑通 doctor 与基础 diff
+- **依赖**：`chunky_png >= 1.4, < 2.0` 进 gem 运行时依赖（延迟 require，vips 路径不加载）
+- **测试**：Stage 0 fixture 取证（`spec/fixtures/images/` + 基线 JSON + `docs/reports/2026-12-21-image-diff-baseline.md`）；
+  新增 selector / chunky_png / vips 驱动 spec；同尺寸指标与 vips 基线在容差内一致
 
 ## v0.12.3 — 文档双语化（先英语版，后中文版）
 

@@ -53,11 +53,20 @@ def main
     add.call("rexml", "fail", "未安装", "gem install --user-install rexml")
   end
 
-  # --- vips（可选，缺失 warn 不 fail）---
-  if RubyFigmaBridge::PixelDiff.vips_available?
-    add.call("vips", "pass", RubyFigmaBridge::PixelDiff.vips_bin)
+  # --- vips（可选，缺失 warn 不 fail；chunky_png 驱动可兜底）---
+  img_status = RubyFigmaBridge::ImageDiff::Selector.status
+  if img_status[:vips_available]
+    add.call("vips", "pass", img_status[:vips_path])
   else
-    add.call("vips", "warn", "未找到", "brew install vips（像素 diff 功能需要）")
+    add.call("vips", "warn", "未找到", "brew install vips（更快；缺失时 diff 自动回退 chunky_png）")
+  end
+
+  # --- chunky_png 驱动（纯 Ruby 兜底）---
+  if img_status[:chunky_available]
+    require "chunky_png"
+    add.call("chunky_png", "pass", ChunkyPNG::VERSION)
+  else
+    add.call("chunky_png", "warn", "未安装", "gem install chunky_png（无 vips 机器的像素 diff 兜底）")
   end
 
   # --- vipsheader（可选，缺失 warn 不 fail）---
@@ -180,10 +189,24 @@ def main
   ok = !has_fail
 
   if ARGS["json"] == true
-    # 稳定 JSON 结构：{ok, checks:[{name,status,detail,hint}]}
+    # 稳定 JSON 结构：{ok, checks:[{name,status,detail,hint}], image_diff:{...}}
     puts JSON.pretty_generate({
       ok: ok,
-      checks: checks.map { |c| { name: c[:name], status: c[:status], detail: c[:detail], hint: c[:hint] } }
+      checks: checks.map { |c| { name: c[:name], status: c[:status], detail: c[:detail], hint: c[:hint] } },
+      image_diff: {
+        requested_driver: img_status[:requested_driver],
+        effective_driver: img_status[:effective_driver],
+        fallback_used: img_status[:fallback_used],
+        vips: {
+          available: img_status[:vips_available],
+          path: img_status[:vips_path],
+          hint: RubyFigmaBridge::ImageDiff::Selector::INSTALL_HINT
+        },
+        chunky_png: {
+          available: img_status[:chunky_available],
+          version: (defined?(ChunkyPNG::VERSION) ? ChunkyPNG::VERSION : nil)
+        }
+      }
     })
   else
     # Human 可读输出
@@ -196,6 +219,11 @@ def main
       puts line
     end
     puts ""
+    if img_status[:effective_driver] == "vips"
+      puts "image diff: vips (#{img_status[:vips_path]})"
+    else
+      puts "image diff: chunky_png (vips missing; install libvips for faster diff)"
+    end
     puts "配置查找顺序："
     RubyFigmaBridge::Config.search_order_description.each { |s| puts "  #{s}" }
     puts ""

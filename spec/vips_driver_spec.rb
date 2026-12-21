@@ -1,0 +1,56 @@
+# spec/vips_driver_spec.rb — vips 驱动重构后与 Stage 0 基线逐值一致（行为冻结验证）
+require "spec_helper"
+require "json"
+require "tmpdir"
+
+RSpec.describe RubyFigmaBridge::ImageDiff::VipsDriver do
+  FIX = File.expand_path("fixtures/images", __dir__)
+  BASELINE = File.expand_path("fixtures/image_diff_baseline.json", __dir__)
+
+  before(:all) do
+    skip "系统没有 vips CLI（libvips）" unless RubyFigmaBridge::PixelDiff.vips_available?
+    skip "缺少 fixture" unless File.exist?(File.join(FIX, "rgb_a.png"))
+    @baseline = JSON.parse(File.read(BASELINE))
+    @drv = described_class.new
+  end
+
+  it "所有基线运行逐值复现（mismatch/mean/max/sample_count）" do
+    Dir.mktmpdir do |tmp|
+      @baseline["runs"].each do |name, run|
+        bl = run["result"]
+        r = @drv.compare(design: File.join(FIX, run["design"]), render: File.join(FIX, run["render"]),
+                         out: File.join(tmp, "#{name}.png"), threshold: run["threshold"])
+        expect(r.mismatch_pct).to eq(bl["mismatch_pct"]), "#{name} mismatch"
+        expect(r.mean).to eq(bl["mean"]), "#{name} mean"
+        expect(r.max).to eq(bl["max"]), "#{name} max"
+        expect(r.effective_samples).to eq(bl["sample_count"]), "#{name} samples"
+        expect(r.driver).to eq("vips")
+      end
+    end
+  end
+
+  it "尺寸对齐记录 vips_lanczos3" do
+    Dir.mktmpdir do |tmp|
+      r = @drv.compare(design: File.join(FIX, "design_big.png"), render: File.join(FIX, "render_small.png"),
+                       out: File.join(tmp, "s.png"), threshold: 8)
+      expect(r.resize[:needed]).to be(true)
+      expect(r.resize[:method]).to eq("vips_lanczos3")
+    end
+  end
+
+  it "门面旧签名返回旧字段 + 新字段" do
+    Dir.mktmpdir do |tmp|
+      h = RubyFigmaBridge::PixelDiff.compare(design: File.join(FIX, "rgb_a.png"),
+                                             render: File.join(FIX, "rgb_b.png"),
+                                             out: File.join(tmp, "f.png"), threshold: 8)
+      %i[mismatch_pct mismatch_pixels mean max threshold sample_count design_size render_size
+         resized diff_image driver fallback_used effective_samples resize].each do |k|
+        expect(h).to have_key(k), "缺少字段 #{k}"
+      end
+      expect(h[:driver]).to eq("vips")
+      expect(h[:fallback_used]).to be(false)
+      expect(h[:sample_count]).to eq(h[:effective_samples])
+      expect(h[:resized]).to eq(h[:resize][:needed])
+    end
+  end
+end

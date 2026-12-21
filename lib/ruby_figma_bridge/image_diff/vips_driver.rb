@@ -1,0 +1,199 @@
+# lib/ruby_figma_bridge/image_diff/vips_driver.rb
+# vips CLI 驱动：原 lib/ruby_figma_bridge/pixel_diff.rb 的逻辑原样迁移，
+# 输出字段与舍入保持完全一致，新增 resize 结构记录尺寸对齐细节。
+
+require "shellwords"
+require "tmpdir"
+require "fileutils"
+
+module RubyFigmaBridge
+  module ImageDiff
+    class VipsDriver < Driver
+      def name
+        "vips"
+      end
+
+      def self.env_bin
+        v = ENV["RUBY_FIGMA_BRIDGE_VIPS"]
+        v && !v.empty? ? v : nil
+      end
+
+      def self.candidates(bin_name)
+        cands = []
+        env = env_bin
+        if env && bin_name == "vips"
+          cands << env
+        elsif env
+          cands << env.sub(/vips\z/, "vipsheader")
+        end
+        cands << bin_name
+        cands << "/opt/homebrew/bin/#{bin_name}"
+        cands.compact.uniq
+      end
+
+      # 执行 vips --version 成功才算可用
+      def self.probe(bin)
+        system(bin, "--version", out: File::NULL, err: File::NULL)
+      end
+
+      def self.resolve_bin(bin_name)
+        candidates(bin_name).find { |b| probe(b) }
+      end
+
+      def self.available?
+        !resolve_bin("vips").nil?
+      end
+
+      def available?
+        self.class.available?
+      end
+
+      def self.vips_bin
+        @vips_bin ||= resolve_bin("vips") ||
+          raise(RubyFigmaBridge::DiffError, "找不到 vips CLI（需要 libvips，如 /opt/homebrew/bin/vips）")
+      end
+
+      def vips_bin
+        self.class.vips_bin
+      end
+
+      def self.sh(*args)
+        cmd = ([vips_bin] + args).shelljoin
+        out = `#{cmd} 2>&1`
+        raise RubyFigmaBridge::DiffError, "vips 执行失败: #{cmd}\n#{out}" unless $?.success?
+        out
+      end
+
+      # vipsheader 二进制（vips 8.x 的 CLI 没有 header action）
+      # 输出形如 "/tmp/t.png: 100x100 uchar, 1 band, b-w, pngload"
+      def self.vipsheader_bin
+        @vipsheader_bin ||= begin
+          bin = candidates("vipsheader").find do |b|
+            probe(b) || system(b, __FILE__, out: File::NULL, err: File::NULL) # 用任意存在文件探测可执行性
+          end
+          raise RubyFigmaBridge::DiffError, "找不到 vipsheader（libvips 不完整）" unless bin
+          bin
+        end
+      end
+
+      def self.dims(path)
+        bin = vipsheader_bin
+        out = `#{bin.shellescape} #{path.shellescape} 2>&1`
+        raise RubyFigmaBridge::DiffError, "vipsheader 失败: #{out}" unless $?.success?
+        m = /(\d+)x(\d+)/.match(out)
+        b = /(\d+)\s+band/.match(out)
+        raise RubyFigmaBridge::DiffError, "无法解析尺寸: #{out}" unless m && b
+        { width: m[1].to_i, height: m[2].to_i, bands: b[1].to_i }
+      end
+
+      def dims(path)
+        self.class.dims(path)
+      end
+
+      # 归一化为 3 波段，避免 alpha/灰度导致 subtract 报错。
+      # 注意：flatten 只能用于带 alpha 的图（无 alpha 输入会被 vips 损坏，见基线报告）。
+      def self.normalize_rgb(src, dst)
+        d = dims(src)
+        case d[:bands]
+        when 1
+          sh("colourspace", src, dst, "srgb") # 灰度 → 3 波段
+        when 3
+          FileUtils.cp(src, dst)
+        else # 4 波段（带 alpha）→ flatten 合成到黑色背景
+          sh("flatten", src, dst)
+        end
+        dst
+      end
+
+      def normalize_rgb(src, dst)
+        self.class.normalize_rgb(src, dst)
+      end
+
+      def compare(design:, render:, out: "diff.png", threshold: 8, max_pixels: nil)
+        dd = self.class.dims(design)
+        rd = self.class.dims(render)
+        Dir.mktmpdir do |tmp|
+          d3 = File.join(tmp, "d3.png")
+          r3 = File.join(tmp, "r3.png")
+          normalize_rgb(design, d3)
+          normalize_rgb(render, r3)
+
+          # 渲染图缩放到设计图宽度，再对齐到完全一致的画布。
+          # 边界安全：先 crop 到 min(源, 设计) 尺寸（源图绝不大于画布），再 embed 补齐——
+          # 这样 embed 的目标画布永远 >= 源图，不会出现「embed 目标小于源图」的报错/裁切歧义。
+          r_same = File.join(tmp, "r_same.png")
+          needed = rd[:width] != dd[:width] || rd[:height] != dd[:height]
+          if needed
+            scale = dd[:width].to_f / rd[:width]
+            self.class.sh("resize", r3, r_same, scale.to_s, "--kernel", "lanczos3")
+            rsd = self.class.dims(r_same)
+            crop_w = [rsd[:width], dd[:width]].min
+            crop_h = [rsd[:height], dd[:height]].min
+            if rsd[:width] != crop_w || rsd[:height] != crop_h
+              cropped = File.join(tmp, "r_crop.png")
+              self.class.sh("crop", r_same, cropped, "0", "0", crop_w.to_s, crop_h.to_s)
+              r_same = cropped
+              rsd = self.class.dims(r_same)
+            end
+            if rsd[:width] != dd[:width] || rsd[:height] != dd[:height]
+              embedded = File.join(tmp, "r_emb.png")
+              self.class.sh("embed", r_same, embedded, "0", "0", dd[:width].to_s, dd[:height].to_s)
+              r_same = embedded
+            end
+          else
+            FileUtils.cp(r3, r_same)
+          end
+
+          # 中间结果用 vips 原生 .v 格式：PNG 只存 uchar，float 中间结果存 png 会被裁回导致 diff 失真
+          diff = File.join(tmp, "diff.v")
+          abs = File.join(tmp, "abs.v")
+          gray = File.join(tmp, "gray.v")
+          mask = File.join(tmp, "mask.v")
+          # 先 cast 成 float，否则整数格式的 subtract 会裁剪到区间（黑减白=0）
+          d16 = File.join(tmp, "d16.v")
+          r16 = File.join(tmp, "r16.v")
+          self.class.sh("cast", d3, d16, "float")
+          self.class.sh("cast", r_same, r16, "float")
+          self.class.sh("subtract", d16, r16, diff)
+          self.class.sh("abs", diff, abs)
+          self.class.sh("bandmean", abs, gray) # 多波段 → 单波段灰度
+          mean = self.class.sh("avg", gray).to_f
+          max = self.class.sh("max", gray).to_f
+          # 差异掩码：灰度差 > threshold 的像素置 255，avg/255*100 即不一致像素占比
+          self.class.sh("relational_const", gray, mask, "more", threshold.to_s)
+          mask_mean = self.class.sh("avg", mask).to_f
+          mismatch_pct = mask_mean / 255.0 * 100.0
+          sample_count = dd[:width] * dd[:height] # 有效样本数（设计画布像素数），便于跨轮次对比
+
+          # 热力图：把灰度差放大，差异越大越亮
+          vis = File.join(tmp, "vis.v")
+          a = 255.0 / [threshold, 1].max
+          self.class.sh("linear", gray, vis, a.to_s, "0")
+          vis3 = File.join(tmp, "vis3.png")
+          self.class.sh("colourspace", vis, vis3, "srgb")
+          FileUtils.cp(vis3, out) if out
+
+          Result.new(
+            mismatch_pct: mismatch_pct.round(3),
+            mismatch_pixels: (mismatch_pct / 100.0 * sample_count).round,
+            mean: mean.round(3),
+            max: max.round(1),
+            threshold: threshold,
+            design_size: { width: dd[:width], height: dd[:height] },
+            render_size: { width: rd[:width], height: rd[:height] },
+            effective_samples: sample_count,
+            diff_image: out,
+            driver: "vips",
+            fallback_used: false,
+            resize: {
+              needed: needed,
+              method: needed ? "vips_lanczos3" : nil,
+              render_original: { width: rd[:width], height: rd[:height] },
+              design: { width: dd[:width], height: dd[:height] }
+            }
+          )
+        end
+      end
+    end
+  end
+end

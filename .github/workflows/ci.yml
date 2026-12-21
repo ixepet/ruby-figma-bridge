@@ -24,7 +24,11 @@ jobs:
 
       - name: Install dependencies
         run: |
-          gem install toml-rb rexml rspec
+          gem install toml-rb rexml rspec chunky_png
+
+      - name: Install libvips (vips driver coverage)
+        if: matrix.ruby-version == '3.3'
+        run: sudo apt-get update && sudo apt-get install -y libvips-tools
 
       - name: Run RSpec
         run: |

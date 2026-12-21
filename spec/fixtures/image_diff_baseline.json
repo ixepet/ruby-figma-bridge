@@ -1,0 +1,298 @@
+{
+  "generated_at": "2026-12-21 12:13:55",
+  "vips_version": "vips-8.19.0",
+  "fixtures": {
+    "design_big.png": {
+      "width": 1280,
+      "height": 800,
+      "bands": 3
+    },
+    "edges.png": {
+      "width": 50,
+      "height": 50,
+      "bands": 4
+    },
+    "gray_a.png": {
+      "width": 100,
+      "height": 100,
+      "bands": 1
+    },
+    "gray_b.png": {
+      "width": 100,
+      "height": 100,
+      "bands": 1
+    },
+    "render_small.png": {
+      "width": 750,
+      "height": 1334,
+      "bands": 3
+    },
+    "rgb_a.png": {
+      "width": 100,
+      "height": 100,
+      "bands": 3
+    },
+    "rgb_b.png": {
+      "width": 100,
+      "height": 100,
+      "bands": 3
+    },
+    "rgba_a.png": {
+      "width": 100,
+      "height": 100,
+      "bands": 4
+    },
+    "rgba_b.png": {
+      "width": 100,
+      "height": 100,
+      "bands": 4
+    }
+  },
+  "runs": {
+    "rgb_same": {
+      "design": "rgb_a.png",
+      "render": "rgb_a.png",
+      "threshold": 8,
+      "result": {
+        "mismatch_pct": 0.0,
+        "mismatch_pixels": 0,
+        "mean": 0.0,
+        "max": 0.0,
+        "threshold": 8,
+        "sample_count": 10000,
+        "design_size": {
+          "width": 100,
+          "height": 100
+        },
+        "render_size": {
+          "width": 100,
+          "height": 100
+        },
+        "resized": false,
+        "diff_image": "/var/folders/0v/68chy3kn7rd0qvpk9fx08jq00000gn/T/d20261221-64077-g8wzei/rgb_same.png"
+      },
+      "heatmap_readable": true
+    },
+    "rgb_diff": {
+      "design": "rgb_a.png",
+      "render": "rgb_b.png",
+      "threshold": 8,
+      "result": {
+        "mismatch_pct": 4.0,
+        "mismatch_pixels": 400,
+        "mean": 0.801,
+        "max": 20.0,
+        "threshold": 8,
+        "sample_count": 10000,
+        "design_size": {
+          "width": 100,
+          "height": 100
+        },
+        "render_size": {
+          "width": 100,
+          "height": 100
+        },
+        "resized": false,
+        "diff_image": "/var/folders/0v/68chy3kn7rd0qvpk9fx08jq00000gn/T/d20261221-64077-g8wzei/rgb_diff.png"
+      },
+      "heatmap_readable": true
+    },
+    "gray_diff": {
+      "design": "gray_a.png",
+      "render": "gray_b.png",
+      "threshold": 8,
+      "result": {
+        "mismatch_pct": 4.0,
+        "mismatch_pixels": 400,
+        "mean": 2.4,
+        "max": 60.0,
+        "threshold": 8,
+        "sample_count": 10000,
+        "design_size": {
+          "width": 100,
+          "height": 100
+        },
+        "render_size": {
+          "width": 100,
+          "height": 100
+        },
+        "resized": false,
+        "diff_image": "/var/folders/0v/68chy3kn7rd0qvpk9fx08jq00000gn/T/d20261221-64077-g8wzei/gray_diff.png"
+      },
+      "heatmap_readable": true
+    },
+    "rgba_alpha": {
+      "design": "rgba_a.png",
+      "render": "rgba_b.png",
+      "threshold": 8,
+      "result": {
+        "mismatch_pct": 4.0,
+        "mismatch_pixels": 400,
+        "mean": 2.333,
+        "max": 58.3,
+        "threshold": 8,
+        "sample_count": 10000,
+        "design_size": {
+          "width": 100,
+          "height": 100
+        },
+        "render_size": {
+          "width": 100,
+          "height": 100
+        },
+        "resized": false,
+        "diff_image": "/var/folders/0v/68chy3kn7rd0qvpk9fx08jq00000gn/T/d20261221-64077-g8wzei/rgba_alpha.png"
+      },
+      "heatmap_readable": true
+    },
+    "size_mismatch": {
+      "design": "design_big.png",
+      "render": "render_small.png",
+      "threshold": 8,
+      "result": {
+        "mismatch_pct": 87.563,
+        "mismatch_pixels": 896640,
+        "mean": 28.714,
+        "max": 57.3,
+        "threshold": 8,
+        "sample_count": 1024000,
+        "design_size": {
+          "width": 1280,
+          "height": 800
+        },
+        "render_size": {
+          "width": 750,
+          "height": 1334
+        },
+        "resized": true,
+        "diff_image": "/var/folders/0v/68chy3kn7rd0qvpk9fx08jq00000gn/T/d20261221-64077-g8wzei/size_mismatch.png"
+      },
+      "heatmap_readable": true
+    }
+  },
+  "normalization_ground_truth": {
+    "gray_a": {
+      "normalized_bands": 3,
+      "pixels": [
+        {
+          "xy": [
+            0,
+            0
+          ],
+          "argb": [
+            255,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "xy": [
+            50,
+            50
+          ],
+          "argb": [
+            255,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "xy": [
+            99,
+            0
+          ],
+          "argb": [
+            255,
+            198,
+            198,
+            198
+          ]
+        }
+      ]
+    },
+    "rgba_a": {
+      "normalized_bands": 3,
+      "pixels": [
+        {
+          "xy": [
+            0,
+            0
+          ],
+          "argb": [
+            255,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "xy": [
+            45,
+            45
+          ],
+          "argb": [
+            255,
+            100,
+            50,
+            25
+          ]
+        },
+        {
+          "xy": [
+            10,
+            10
+          ],
+          "argb": [
+            255,
+            30,
+            60,
+            90
+          ]
+        }
+      ]
+    },
+    "edges": {
+      "normalized_bands": 3,
+      "pixels": [
+        {
+          "xy": [
+            0,
+            0
+          ],
+          "argb": [
+            255,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "xy": [
+            1,
+            25
+          ],
+          "argb": [
+            255,
+            128,
+            128,
+            128
+          ]
+        },
+        {
+          "xy": [
+            25,
+            25
+          ],
+          "argb": [
+            255,
+            10,
+            20,
+            30
+          ]
+        }
+      ]
+    }
+  }
+}

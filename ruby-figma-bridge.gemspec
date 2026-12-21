@@ -46,4 +46,5 @@ Gem::Specification.new do |spec|
 
   spec.add_dependency "toml-rb", ">= 2.2", "< 7.0"
   spec.add_dependency "rexml", ">= 3.2", "< 4.0"
+  spec.add_dependency "chunky_png", ">= 1.4", "< 2.0"
 end

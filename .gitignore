@@ -1,6 +1,7 @@
 .DS_Store
 verify-shots/
 *.png
+!spec/fixtures/images/*.png
 *.mp4
 spec/examples.txt
 *.gem

@@ -144,7 +144,8 @@ figma-bridge/
 │       ├── fidelity.rb             # ★还原度规则清单 FIDELITY_CHECKLIST（官方 skill + Codex 工作流 + v1-v4 实战蒸馏）
 │       ├── layer_lint.rb           # ★图层组织体检引擎（R1-R8 规则，docs/layer-organization.md 的可执行化）
 │       ├── session_diff.rb         # ★会话快照差异引擎（人类修改检测，figma-sync 的核心）
-│       ├── pixel_diff.rb           # ★vips CLI 像素 diff（.v 中间格式防裁剪，输出热力图 + 不一致占比）
+│       ├── pixel_diff.rb           # ★像素 diff 兼容门面（双驱动 auto/vips/chunky_png）
+│       ├── image_diff/             # ★diff 驱动：driver/selector/vips_driver/chunky_png_driver
 │       ├── brief.rb                # brief 生成逻辑
 │       ├── js_kit.rb               # ★Figma Plugin API JS 工具包（写操作注入）
 │       └── figma.rb                # 高层 client：自动 session + 60 个工具方法 + TOML 配置 + 连接错误提示
@@ -168,7 +169,7 @@ figma-bridge/
 │   ├── figma-shaders.rb            # Shader 库管理（fill/effect）
 │   ├── figma-plugins.rb            # 生成式插件库管理
 │   ├── figma-skill.rb              # 创建个人 Custom Skill（先预览，--yes 确认）
-│   ├── figma-diff.rb               # ★像素 diff：设计截图 vs 渲染截图 → 热力图 + 不一致占比
+│   ├── figma-diff.rb               # ★像素 diff：设计截图 vs 渲染截图 → 热力图 + 不一致占比（--driver）
 │   ├── figma-verify.rb             # ★还原度验收流水线：多断点截图 + 逐个 diff + markdown 验收报告
 │   ├── figma-lint.rb               # ★图层组织体检：R1-R8 规则检查结构树，markdown 报告，error 时退出码 1（CI 门禁）
 │   ├── figma-snapshot.rb           # ★轮末快照：metadata + 时间戳 + git commit → docs/snapshots/
@@ -176,7 +177,7 @@ figma-bridge/
 ├── test/                           # minitest：10 个文件，103 runs
 │   ├── test_url.rb / test_args.rb / test_mcp_client.rb / test_config.rb / test_config_lookup.rb / test_pixel_diff.rb / test_bridge_flow.rb / test_layer_lint.rb / test_session_diff.rb / test_scripts.rb
 ├── spec/                           # ★ RSpec：7 个文件，105 examples（Phase 3）
-│   ├── spec_helper.rb / args_spec.rb / figma_url_spec.rb / layer_lint_spec.rb / session_diff_spec.rb / mcp_client_spec.rb / pixel_diff_spec.rb / config_spec.rb
+│   ├── spec_helper.rb / args_spec.rb / figma_url_spec.rb / layer_lint_spec.rb / session_diff_spec.rb / mcp_client_spec.rb / pixel_diff_spec.rb / config_spec.rb / image_diff_selector_spec.rb / chunky_png_driver_spec.rb / vips_driver_spec.rb
 ├── docs/research-notes.md          # 调研过程、CC/Codex 还原度结论、踩坑记录
 ├── docs/sop.md                     # ★标准工作流 v0.5（动工前采样门禁 + 图层组织规范 + 12 条铁律）
 ├── docs/layer-organization.md      # ★图层组织规范（figma-lint 的规则出处）
@@ -188,9 +189,10 @@ figma-bridge/
 
 ## 4. Usage
 
-**0. Dependencies**: Ruby ≥ 2.6; the pure-Ruby gem `toml-rb` (`gem install --user-install toml-rb`, parses the TOML config);
-pixel diff uses the system **vips CLI** (libvips 8.x, e.g. `/opt/homebrew/bin/vips`, no ruby-vips gem needed); everything else
-relies on the standard library only.
+**0. Dependencies**: Ruby ≥ 2.6; the pure-Ruby gems `toml-rb` and `chunky_png`
+(`gem install --user-install toml-rb chunky_png`; the former parses the TOML config, the latter is the fallback pixel-diff driver);
+pixel diff prefers the system **vips CLI** (libvips 8.x, e.g. `/opt/homebrew/bin/vips`, no ruby-vips gem needed) and automatically
+falls back to chunky_png when vips is missing — vips is no longer a hard requirement; everything else relies on the standard library only.
 
 **1. Choose a server mode** (set `use_remote` in `config/mcp.toml`):
 - Local desktop (recommended, no token needed): open the file in the Figma desktop app → Dev Mode (`Shift+D`) → enable the **desktop MCP server** in the right sidebar (`http://127.0.0.1:3845/mcp`), with `use_remote = false`;
@@ -204,7 +206,7 @@ relies on the standard library only.
 ./bin/ruby-figma-bridge doctor --ping=true   # 环境自检
 ./bin/ruby-figma-bridge brief "...?node-id=1-2" --out_dir=brief-out   # ★设计 brief
 ./bin/ruby-figma-bridge lint "...?node-id=1-2" --out=lint.md          # 图层体检
-./bin/ruby-figma-bridge diff --design=a.png --render=b.png --out=diff.png  # 像素 diff
+./bin/ruby-figma-bridge diff --design=a.png --render=b.png --out=diff.png  # 像素 diff（auto 双驱动，可 --driver/--max-pixels）
 ./bin/ruby-figma-bridge write "..." --code_file=fix.js --with_kit=1 --confirm=true  # 写操作（确认门禁）
 ./bin/ruby-figma-bridge version "..." --title="v2" --description="..."  # 存档
 ./bin/ruby-figma-bridge snapshot "...?node-id=1-2"                     # 轮末快照
@@ -239,13 +241,13 @@ Commands without a short-name mapping (e.g. `figma-pages`, `figma-tokens`) can s
 # ...按 brief 里的 FIDELITY_CHECKLIST 用项目组件/tokens 实现...
 ./bin/ruby-figma-bridge figma-screenshot "...?node-id=1-2" --out=design.png # 设计截图落地
 # 本地起服务，浏览器/Playwright 截渲染图 render.png（多断点各一张）
-./bin/ruby-figma-bridge diff --design=design.png --render=render.png --out=diff.png   # 单张像素 diff + 热力图
+./bin/ruby-figma-bridge diff --design=design.png --render=render.png --out=diff.png   # 单张像素 diff + 热力图（vips 优先，缺则 chunky_png）
 # 或一次性多断点验收，生成 markdown 报告：
 ./bin/ruby-figma-bridge figma-verify "..." --node_ids="1-2,5-6" --renders="desktop.png,mobile.png" --out=verify-report.md
 # 按报告和热力图修复后重跑，直到不一致像素占比趋近 0
 ./bin/ruby-figma-bridge write "..." --code_file=fix.js --with_kit=1 --description="修复" --confirm=true  # 改图（注入 JS_KIT）；写操作有确认门禁
 ./bin/ruby-figma-bridge version "..." --title="v2" --description="..."                # 存档
-./bin/ruby-figma-bridge doctor --ping=true                                          # 环境自检（含 vips/vipsheader/配置/MCP 握手）
+./bin/ruby-figma-bridge doctor --ping=true                                          # 环境自检（含 vips/vipsheader/chunky_png/image_diff/配置/MCP 握手）
 ```
 **2.6 Layer organization lint** (the executable form of the `docs/layer-organization.md` spec, added in v0.5):
 ```bash
@@ -269,7 +271,7 @@ The standard SOP lives in `docs/sop.md` (v0.5: pre-work sampling gate + layer or
 ./run_specs.sh    # RSpec 套件（rbenv Ruby 4.0.9）：7 个 spec 文件，105 examples 全绿
 ```
 - **minitest** (`test/`): runs on the system Ruby 2.6.10, covering config, pixel diff, script integrity, MCP end-to-end flows, etc.
-- **RSpec** (`spec/`): runs on rbenv Ruby 4.0.9 (RSpec 3.13), covering args/figma_url/layer_lint/session_diff/mcp_client/pixel_diff/config; the pixel_diff spec auto-skips when vips is unavailable
+- **RSpec** (`spec/`): runs on rbenv Ruby 4.0.9 (RSpec 3.13), covering args/figma_url/layer_lint/session_diff/mcp_client/pixel_diff/config plus the image_diff driver suites (selector / vips / chunky_png / consistency); vips-only examples skip when vips is unavailable, chunky examples skip when the gem is missing
 - The codebase stays compatible with both Ruby versions (all green on both 2.6.10 and 4.0.9)
 
 **Maintenance notes**:
@@ -444,7 +446,8 @@ figma-bridge/
 │       ├── fidelity.rb             # ★还原度规则清单 FIDELITY_CHECKLIST（官方 skill + Codex 工作流 + v1-v4 实战蒸馏）
 │       ├── layer_lint.rb           # ★图层组织体检引擎（R1-R8 规则，docs/layer-organization.md 的可执行化）
 │       ├── session_diff.rb         # ★会话快照差异引擎（人类修改检测，figma-sync 的核心）
-│       ├── pixel_diff.rb           # ★vips CLI 像素 diff（.v 中间格式防裁剪，输出热力图 + 不一致占比）
+│       ├── pixel_diff.rb           # ★像素 diff 兼容门面（双驱动 auto/vips/chunky_png）
+│       ├── image_diff/             # ★diff 驱动：driver/selector/vips_driver/chunky_png_driver
 │       ├── brief.rb                # brief 生成逻辑
 │       ├── js_kit.rb               # ★Figma Plugin API JS 工具包（写操作注入）
 │       └── figma.rb                # 高层 client：自动 session + 60 个工具方法 + TOML 配置 + 连接错误提示
@@ -468,7 +471,7 @@ figma-bridge/
 │   ├── figma-shaders.rb            # Shader 库管理（fill/effect）
 │   ├── figma-plugins.rb            # 生成式插件库管理
 │   ├── figma-skill.rb              # 创建个人 Custom Skill（先预览，--yes 确认）
-│   ├── figma-diff.rb               # ★像素 diff：设计截图 vs 渲染截图 → 热力图 + 不一致占比
+│   ├── figma-diff.rb               # ★像素 diff：设计截图 vs 渲染截图 → 热力图 + 不一致占比（--driver）
 │   ├── figma-verify.rb             # ★还原度验收流水线：多断点截图 + 逐个 diff + markdown 验收报告
 │   ├── figma-lint.rb               # ★图层组织体检：R1-R8 规则检查结构树，markdown 报告，error 时退出码 1（CI 门禁）
 │   ├── figma-snapshot.rb           # ★轮末快照：metadata + 时间戳 + git commit → docs/snapshots/
@@ -476,7 +479,7 @@ figma-bridge/
 ├── test/                           # minitest：10 个文件，103 runs
 │   ├── test_url.rb / test_args.rb / test_mcp_client.rb / test_config.rb / test_config_lookup.rb / test_pixel_diff.rb / test_bridge_flow.rb / test_layer_lint.rb / test_session_diff.rb / test_scripts.rb
 ├── spec/                           # ★ RSpec：7 个文件，105 examples（Phase 3）
-│   ├── spec_helper.rb / args_spec.rb / figma_url_spec.rb / layer_lint_spec.rb / session_diff_spec.rb / mcp_client_spec.rb / pixel_diff_spec.rb / config_spec.rb
+│   ├── spec_helper.rb / args_spec.rb / figma_url_spec.rb / layer_lint_spec.rb / session_diff_spec.rb / mcp_client_spec.rb / pixel_diff_spec.rb / config_spec.rb / image_diff_selector_spec.rb / chunky_png_driver_spec.rb / vips_driver_spec.rb
 ├── docs/research-notes.md          # 调研过程、CC/Codex 还原度结论、踩坑记录
 ├── docs/sop.md                     # ★标准工作流 v0.5（动工前采样门禁 + 图层组织规范 + 12 条铁律）
 ├── docs/layer-organization.md      # ★图层组织规范（figma-lint 的规则出处）
@@ -488,8 +491,8 @@ figma-bridge/
 
 ## 四、使用方法
 
-**0. 依赖**：Ruby ≥ 2.6；纯 Ruby gem `toml-rb`（`gem install --user-install toml-rb`，解析 TOML 配置）；
-像素 diff 用系统 **vips CLI**（libvips 8.x，如 `/opt/homebrew/bin/vips`，无需 ruby-vips gem）；其余只用标准库。
+**0. 依赖**：Ruby ≥ 2.6；纯 Ruby gem `toml-rb` 与 `chunky_png`（`gem install --user-install toml-rb chunky_png`，前者解析 TOML 配置，后者是像素 diff 兜底驱动）；
+像素 diff 优先用系统 **vips CLI**（libvips 8.x，如 `/opt/homebrew/bin/vips`，无需 ruby-vips gem），缺失时自动回退 chunky_png，vips 不再是硬要求；其余只用标准库。
 
 **1. 选择 server 模式**（改 `config/mcp.toml` 的 `use_remote`）：
 - 本地桌面（推荐，免 token）：Figma 桌面端打开文件 → Dev Mode（`Shift+D`）→ 右侧栏启用 **desktop MCP server**（`http://127.0.0.1:3845/mcp`），`use_remote = false`；
@@ -503,7 +506,7 @@ figma-bridge/
 ./bin/ruby-figma-bridge doctor --ping=true   # 环境自检
 ./bin/ruby-figma-bridge brief "...?node-id=1-2" --out_dir=brief-out   # ★设计 brief
 ./bin/ruby-figma-bridge lint "...?node-id=1-2" --out=lint.md          # 图层体检
-./bin/ruby-figma-bridge diff --design=a.png --render=b.png --out=diff.png  # 像素 diff
+./bin/ruby-figma-bridge diff --design=a.png --render=b.png --out=diff.png  # 像素 diff（auto 双驱动，可 --driver/--max-pixels）
 ./bin/ruby-figma-bridge write "..." --code_file=fix.js --with_kit=1 --confirm=true  # 写操作（确认门禁）
 ./bin/ruby-figma-bridge version "..." --title="v2" --description="..."  # 存档
 ./bin/ruby-figma-bridge snapshot "...?node-id=1-2"                     # 轮末快照
@@ -538,13 +541,13 @@ ruby bin/figma figma-doctor --ping=true
 # ...按 brief 里的 FIDELITY_CHECKLIST 用项目组件/tokens 实现...
 ./bin/ruby-figma-bridge figma-screenshot "...?node-id=1-2" --out=design.png # 设计截图落地
 # 本地起服务，浏览器/Playwright 截渲染图 render.png（多断点各一张）
-./bin/ruby-figma-bridge diff --design=design.png --render=render.png --out=diff.png   # 单张像素 diff + 热力图
+./bin/ruby-figma-bridge diff --design=design.png --render=render.png --out=diff.png   # 单张像素 diff + 热力图（vips 优先，缺则 chunky_png）
 # 或一次性多断点验收，生成 markdown 报告：
 ./bin/ruby-figma-bridge figma-verify "..." --node_ids="1-2,5-6" --renders="desktop.png,mobile.png" --out=verify-report.md
 # 按报告和热力图修复后重跑，直到不一致像素占比趋近 0
 ./bin/ruby-figma-bridge write "..." --code_file=fix.js --with_kit=1 --description="修复" --confirm=true  # 改图（注入 JS_KIT）；写操作有确认门禁
 ./bin/ruby-figma-bridge version "..." --title="v2" --description="..."                # 存档
-./bin/ruby-figma-bridge doctor --ping=true                                          # 环境自检（含 vips/vipsheader/配置/MCP 握手）
+./bin/ruby-figma-bridge doctor --ping=true                                          # 环境自检（含 vips/vipsheader/chunky_png/image_diff/配置/MCP 握手）
 ```
 **2.6 图层组织体检**（`docs/layer-organization.md` 规范的可执行化，v0.5 新增）：
 ```bash
@@ -568,7 +571,7 @@ ruby bin/figma figma-doctor --ping=true
 ./run_specs.sh    # RSpec 套件（rbenv Ruby 4.0.9）：7 个 spec 文件，105 examples 全绿
 ```
 - **minitest**（`test/`）：在系统 Ruby 2.6.10 上运行，覆盖配置、像素 diff、脚本完整性、MCP 端到端等
-- **RSpec**（`spec/`）：在 rbenv Ruby 4.0.9 上运行（RSpec 3.13），覆盖 args/figma_url/layer_lint/session_diff/mcp_client/pixel_diff/config；无 vips 时 pixel_diff spec 自动 skip
+- **RSpec**（`spec/`）：在 rbenv Ruby 4.0.9 上运行（RSpec 3.13），覆盖 args/figma_url/layer_lint/session_diff/mcp_client/pixel_diff/config 与 image_diff 驱动套件（selector/vips/chunky/一致性）；无 vips 时 vips 用例自动 skip，无 chunky_png gem 时 chunky 用例自动 skip
 - 两套件代码库双版本兼容（2.6.10 和 4.0.9 均全绿）
 
 **维护注意**：

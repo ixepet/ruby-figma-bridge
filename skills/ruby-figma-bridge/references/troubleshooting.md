@@ -21,13 +21,17 @@ gem install --user-install toml-rb
 
 ### `doctor` reports `vips` missing (warn)
 
-The pixel diff feature requires libvips:
+Pixel diff is dual-driver: with vips present it uses vips; without it, `diff` automatically falls
+back to the pure-Ruby `chunky_png` driver (slower on large images). To get the fast path:
 
 ```bash
 brew install vips
 ```
 
-When missing, the `diff` command is unavailable, but other commands are unaffected.
+If `diff --driver=vips` exits 1, vips is missing while explicitly requested — drop `--driver`
+(default `auto`) or install libvips. If the chunky_png driver reports the image exceeds
+`max_pixels`, install libvips, shrink the screenshots, or pass a larger `--max-pixels=N`.
+`diff --json` exposes `driver` / `fallback_used` / `resize.method` for programmatic decisions.
 
 ### `doctor` reports `node`/`playwright` missing (warn)
 
@@ -161,13 +165,16 @@ gem install --user-install toml-rb
 
 ### `doctor` 显示 `vips` 缺失（warn）
 
-像素 diff 功能需要 libvips：
+像素 diff 为双驱动：有 vips 用 vips；没有则自动回退纯 Ruby 的 `chunky_png` 驱动（大图更慢）。
+想要快路径：
 
 ```bash
 brew install vips
 ```
 
-缺失时 `diff` 命令不可用，但其他命令不受影响。
+`diff --driver=vips` 退出码 1 表示显式要求 vips 但系统没有——去掉 `--driver`（默认 `auto`）
+或安装 libvips。chunky_png 驱动报超过 `max_pixels` 时，安装 libvips、缩小截图或显式传更大的
+`--max-pixels=N`。`diff --json` 提供 `driver` / `fallback_used` / `resize.method` 字段供程序化判断。
 
 ### `doctor` 显示 `node`/`playwright` 缺失（warn）
 
