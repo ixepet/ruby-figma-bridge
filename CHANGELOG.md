@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## v0.12.6 — Fix the user-level config path (leftover from the v0.12.0 rename)
+
+- **Bug**: `Config.find` still read `~/.config/figma-bridge/mcp.toml` while every comment, error message,
+  doctor label and doc said `~/.config/ruby-figma-bridge/mcp.toml` (the rename missed this one line)
+- **Fix**: user-level lookup now prefers `~/.config/ruby-figma-bridge/mcp.toml` (`:user`) and falls back to
+  the legacy `~/.config/figma-bridge/mcp.toml` (`:legacy_user`), mirroring the existing legacy-project pattern;
+  lookup order is now 7 levels (spec updated)
+- **Docs**: README quickstart (both languages) and troubleshooting `cp` targets corrected to the new path
+
 ## v0.12.5 — Thorough English sections in bilingual docs
 
 - **Docs**: eliminated leftover Chinese in the English sections of all bilingual documents —
@@ -326,6 +335,15 @@
 # 中文版
 
 # CHANGELOG
+
+## v0.12.6 — 修复用户级配置路径（v0.12.0 更名遗留）
+
+- **Bug**：`Config.find` 实际读取的仍是 `~/.config/figma-bridge/mcp.toml`，而注释、报错文案、
+  doctor 标签、文档全部写的是 `~/.config/ruby-figma-bridge/mcp.toml`（更名漏掉了这一行代码）
+- **修复**：用户级查找优先 `~/.config/ruby-figma-bridge/mcp.toml`（`:user`），并回退旧位置
+  `~/.config/figma-bridge/mcp.toml`（`:legacy_user`），与既有 legacy_project 兼容模式一致；
+  查找顺序变为 7 级（spec 同步更新）
+- **文档**：README 快速开始（双语）与 troubleshooting 的 `cp` 目标路径改为新位置
 
 ## v0.12.5 — 双语文档英文部分彻底化
 

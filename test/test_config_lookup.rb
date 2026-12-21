@@ -10,7 +10,11 @@ class TestConfigLookup < Minitest::Test
     @tmpdir = Dir.mktmpdir
     @original_pwd = Dir.pwd
     @original_env = ENV["RUBY_FIGMA_BRIDGE_CONFIG"]
+    @original_home = ENV["HOME"]
     ENV.delete("RUBY_FIGMA_BRIDGE_CONFIG")
+    # 隔离真实用户目录：否则机器上存在的 ~/.config/*/mcp.toml 会劫持项目级用例
+    ENV["HOME"] = File.join(@tmpdir, "isolated-home")
+    FileUtils.mkdir_p(ENV["HOME"])
   end
 
   def teardown
@@ -20,6 +24,7 @@ class TestConfigLookup < Minitest::Test
     else
       ENV.delete("RUBY_FIGMA_BRIDGE_CONFIG")
     end
+    ENV["HOME"] = @original_home
     FileUtils.remove_entry(@tmpdir)
   end
 
@@ -90,6 +95,46 @@ class TestConfigLookup < Minitest::Test
     found, source = RubyFigmaBridge::Config.find(nil)
     assert_equal File.realpath(File.join(@tmpdir, "config", "mcp.toml")), File.realpath(found)
     assert_equal :legacy_project, source
+  end
+
+  # --- 用户级 ~/.config/ruby-figma-bridge/mcp.toml（旧版 figma-bridge 回退）---
+
+  def with_home(home_dir)
+    old = ENV["HOME"]
+    ENV["HOME"] = home_dir
+    yield
+  ensure
+    old ? ENV["HOME"] = old : ENV.delete("HOME")
+  end
+
+  def test_user_config_preferred_over_legacy_user
+    home = File.join(@tmpdir, "home")
+    work = File.join(@tmpdir, "work")
+    FileUtils.mkdir_p(File.join(home, ".config", "ruby-figma-bridge"))
+    FileUtils.mkdir_p(File.join(home, ".config", "figma-bridge"))
+    FileUtils.mkdir_p(work)
+    File.write(File.join(home, ".config", "ruby-figma-bridge", "mcp.toml"), "[mcp_servers.figma]\nurl = \"http://new\"\n")
+    File.write(File.join(home, ".config", "figma-bridge", "mcp.toml"), "[mcp_servers.figma]\nurl = \"http://old\"\n")
+    Dir.chdir(work)
+    with_home(home) do
+      found, source = RubyFigmaBridge::Config.find(nil)
+      assert_equal :user, source
+      assert_includes found, File.join(".config", "ruby-figma-bridge")
+    end
+  end
+
+  def test_legacy_user_config_fallback
+    home = File.join(@tmpdir, "home2")
+    work = File.join(@tmpdir, "work2")
+    FileUtils.mkdir_p(File.join(home, ".config", "figma-bridge"))
+    FileUtils.mkdir_p(work)
+    File.write(File.join(home, ".config", "figma-bridge", "mcp.toml"), "[mcp_servers.figma]\nurl = \"http://old\"\n")
+    Dir.chdir(work)
+    with_home(home) do
+      found, source = RubyFigmaBridge::Config.find(nil)
+      assert_equal :legacy_user, source
+      assert_includes found, File.join(".config", "figma-bridge", "mcp.toml")
+    end
   end
 
   # --- 优先级：project > legacy ---
@@ -199,9 +244,9 @@ class TestConfigLookup < Minitest::Test
     assert_includes msg, "config/mcp.example.toml"
   end
 
-  def test_search_order_description_has_six_levels
+  def test_search_order_description_has_seven_levels
     desc = RubyFigmaBridge::Config.search_order_description
-    assert_equal 6, desc.length
+    assert_equal 7, desc.length
   end
 
   private

@@ -3,10 +3,11 @@
 #
 #   1. --config=PATH          （显式指定，最高优先级）
 #   2. ENV["RUBY_FIGMA_BRIDGE_CONFIG"]
-#   3. ./.ruby-figma-bridge/mcp.toml       （项目级）
-#   4. ~/.config/ruby-figma-bridge/mcp.toml （用户级）
-#   5. <project>/config/mcp.toml       （旧版项目级，向后兼容）
-#   6. gem 自带 config/mcp.example.toml（只提示，不自动连）
+#   3. ./.ruby-figma-bridge/mcp.toml            （项目级）
+#   4. ~/.config/ruby-figma-bridge/mcp.toml     （用户级）
+#   5. ~/.config/figma-bridge/mcp.toml          （旧版用户级，向后兼容）
+#   6. <project>/config/mcp.toml                （旧版项目级，向后兼容）
+#   7. gem 自带 config/mcp.example.toml（只提示，不自动连）
 #
 # doctor 必须打印当前用的哪个 config、是否存在、缺哪个字段。
 
@@ -42,8 +43,12 @@ module RubyFigmaBridge
       end
 
       # 4. 用户级 ~/.config/ruby-figma-bridge/mcp.toml
-      user_config = File.join(Dir.home, ".config", "figma-bridge", "mcp.toml")
+      user_config = File.join(Dir.home, ".config", "ruby-figma-bridge", "mcp.toml")
       return [user_config, :user] if File.exist?(user_config)
+
+      # 4b. 旧版用户级 ~/.config/figma-bridge/mcp.toml（v0.12.0 更名前的位置，向后兼容）
+      legacy_user_config = File.join(Dir.home, ".config", "figma-bridge", "mcp.toml")
+      return [legacy_user_config, :legacy_user] if File.exist?(legacy_user_config)
 
       # 5. 旧版项目级 config/mcp.toml（向后兼容）
       # 向上查找项目根（含 config/mcp.toml 的目录）
@@ -106,7 +111,8 @@ module RubyFigmaBridge
         "  2. ENV[\"RUBY_FIGMA_BRIDGE_CONFIG\"]\n" \
         "  3. ./.ruby-figma-bridge/mcp.toml（项目级）\n" \
         "  4. ~/.config/ruby-figma-bridge/mcp.toml（用户级）\n" \
-        "  5. <project>/config/mcp.toml（旧版兼容）\n" \
+        "  5. ~/.config/figma-bridge/mcp.toml（旧版用户级）\n" \
+        "  6. <project>/config/mcp.toml（旧版兼容）\n" \
         "请参考 config/mcp.example.toml 创建配置，或运行 figma-bridge doctor 查看详情。"
       end
     end
@@ -118,8 +124,9 @@ module RubyFigmaBridge
         "2. ENV[\"RUBY_FIGMA_BRIDGE_CONFIG\"]",
         "3. ./.ruby-figma-bridge/mcp.toml（项目级，从 cwd 向上查找）",
         "4. ~/.config/ruby-figma-bridge/mcp.toml（用户级）",
-        "5. <project>/config/mcp.toml（旧版项目级，向后兼容）",
-        "6. gem 自带 config/mcp.example.toml（仅提示，不自动连接）",
+        "5. ~/.config/figma-bridge/mcp.toml（旧版用户级，向后兼容）",
+        "6. <project>/config/mcp.toml（旧版项目级，向后兼容）",
+        "7. gem 自带 config/mcp.example.toml（仅提示，不自动连接）",
       ]
     end
 

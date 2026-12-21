@@ -55,7 +55,10 @@ RSpec.describe "RubyFigmaBridge config" do
       @tmpdir = Dir.mktmpdir
       @original_pwd = Dir.pwd
       @original_env = ENV["RUBY_FIGMA_BRIDGE_CONFIG"]
+      @original_home = ENV["HOME"]
       ENV.delete("RUBY_FIGMA_BRIDGE_CONFIG")
+      # 隔离真实用户目录：否则机器上存在的 ~/.config/*/mcp.toml 会劫持项目级用例
+      ENV["HOME"] = @tmpdir
     end
 
     after(:each) do
@@ -65,6 +68,7 @@ RSpec.describe "RubyFigmaBridge config" do
       else
         ENV.delete("RUBY_FIGMA_BRIDGE_CONFIG")
       end
+      ENV["HOME"] = @original_home
       FileUtils.remove_entry(@tmpdir)
     end
 
@@ -121,6 +125,28 @@ RSpec.describe "RubyFigmaBridge config" do
         found, source = RubyFigmaBridge::Config.find(nil)
         expect(File.realpath(found)).to eq(File.realpath(File.join(@tmpdir, ".ruby-figma-bridge", "mcp.toml")))
         expect(source).to eq(:project)
+      end
+    end
+
+    context "user-level ~/.config/ruby-figma-bridge/mcp.toml" do
+      it "prefers ruby-figma-bridge over legacy figma-bridge dir" do
+        FileUtils.mkdir_p(File.join(@tmpdir, ".config", "ruby-figma-bridge"))
+        FileUtils.mkdir_p(File.join(@tmpdir, ".config", "figma-bridge"))
+        File.write(File.join(@tmpdir, ".config", "ruby-figma-bridge", "mcp.toml"), "[mcp_servers.figma]\nurl = \"http://new\"\n")
+        File.write(File.join(@tmpdir, ".config", "figma-bridge", "mcp.toml"), "[mcp_servers.figma]\nurl = \"http://old\"\n")
+        Dir.chdir(@tmpdir)
+        found, source = RubyFigmaBridge::Config.find(nil)
+        expect(source).to eq(:user)
+        expect(found).to include("ruby-figma-bridge")
+      end
+
+      it "falls back to legacy figma-bridge dir" do
+        FileUtils.mkdir_p(File.join(@tmpdir, ".config", "figma-bridge"))
+        File.write(File.join(@tmpdir, ".config", "figma-bridge", "mcp.toml"), "[mcp_servers.figma]\nurl = \"http://old\"\n")
+        Dir.chdir(@tmpdir)
+        found, source = RubyFigmaBridge::Config.find(nil)
+        expect(source).to eq(:legacy_user)
+        expect(found).to include(File.join(".config", "figma-bridge", "mcp.toml"))
       end
     end
 
@@ -232,8 +258,8 @@ RSpec.describe "RubyFigmaBridge config" do
   end
 
   describe "RubyFigmaBridge::Config.search_order_description" do
-    it "has six levels" do
-      expect(RubyFigmaBridge::Config.search_order_description.length).to eq(6)
+    it "has seven levels" do
+      expect(RubyFigmaBridge::Config.search_order_description.length).to eq(7)
     end
   end
 end

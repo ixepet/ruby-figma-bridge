@@ -55,7 +55,7 @@ cp $(gem which ruby-figma-bridge | xargs dirname | xargs dirname)/config/mcp.exa
 
 # Option 2: user-level
 mkdir -p ~/.config/ruby-figma-bridge
-cp <gem_path>/config/mcp.example.toml ~/.config/figma-bridge/mcp.toml
+cp <gem_path>/config/mcp.example.toml ~/.config/ruby-figma-bridge/mcp.toml
 
 # Option 3: specify explicitly
 ruby-figma-bridge doctor --config=/path/to/mcp.toml
@@ -198,7 +198,7 @@ cp $(gem which ruby-figma-bridge | xargs dirname | xargs dirname)/config/mcp.exa
 
 # 方式 2：用户级
 mkdir -p ~/.config/ruby-figma-bridge
-cp <gem_path>/config/mcp.example.toml ~/.config/figma-bridge/mcp.toml
+cp <gem_path>/config/mcp.example.toml ~/.config/ruby-figma-bridge/mcp.toml
 
 # 方式 3：显式指定
 ruby-figma-bridge doctor --config=/path/to/mcp.toml

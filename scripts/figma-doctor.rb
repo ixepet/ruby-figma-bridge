@@ -111,6 +111,7 @@ def main
       env: "ENV[RUBY_FIGMA_BRIDGE_CONFIG]",
       project: "项目级 .ruby-figma-bridge/mcp.toml",
       user: "用户级 ~/.config/ruby-figma-bridge/mcp.toml",
+      legacy_user: "旧版用户级 ~/.config/figma-bridge/mcp.toml",
       legacy_project: "旧版项目级 config/mcp.toml",
       example: "gem 示例配置（仅提示）"
     }[source] || source.to_s

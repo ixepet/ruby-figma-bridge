@@ -49,7 +49,7 @@ ruby-figma-bridge doctor --json
 
 # 2. Configuration (the first run prompts you to create it)
 #    Project-level: ./.ruby-figma-bridge/mcp.toml
-#    User-level: ~/.config/figma-bridge/mcp.toml
+#    User-level: ~/.config/ruby-figma-bridge/mcp.toml
 #    Reference: config/mcp.example.toml
 
 # 3. Generate the design brief
@@ -354,7 +354,7 @@ ruby-figma-bridge doctor --json
 
 # 2. 配置（首次运行会提示创建）
 #    项目级: ./.ruby-figma-bridge/mcp.toml
-#    用户级: ~/.config/figma-bridge/mcp.toml
+#    用户级: ~/.config/ruby-figma-bridge/mcp.toml
 #    参考: config/mcp.example.toml
 
 # 3. 生成设计 brief
