@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## v0.15.1 — Recipe closed loop: run drafts dry-run directly (remove_node + flag_manual)
+
+- **Recipe ops extended** (`remove_node`, `flag_manual`): the v0.15.0 run pipeline produced drafts
+  that failed schema validation for extra/missing regions, forcing weak models to hand-write
+  Plugin API JS — the loop's only real break point. Now every draft op validates and dry-runs
+- **remove_node**: validator (target required, reason optional) + JS generator with a PAGE guard
+  (`page.remove()` forbidden — field-measured pitfall, heuristics/figma_pitfalls.md)
+- **flag_manual replaces add_node**: pixels can prove "design has it, render doesn't" but cannot
+  infer what node to create; the op validates and shows in previews but compiles to a NOTE comment
+  pointing at the `figma-write` code channel — honest boundary instead of garbage ops. `dry_run`
+  reports `manual_flags` count and adjusts `next_action`
+- **run mapping updated**: extra→remove_node, missing→flag_manual (with reason + bbox);
+  draft notes rewritten; `Recipe.validate_schema(draft)` is asserted empty in specs
+- **figma-version session hook**: successful `save_file_version` auto-appends to `versions_saved`
+  + records a round when a session exists (zero side effects otherwise, failures only warn)
+- **run distill fix**: BLOCKED early returns now carry goal/phase from the session, so
+  `--distill=true` no longer degrades to "-"
+- **Tests**: 418 RSpec examples (+14: recipe_ops 8 new suite — Recipe previously untested — plus
+  updated run/classify expectations); minitest all green
+
 ## v0.15.0 — Orchestration scaffolding: session state file, one-shot round pipeline, context budget
 
 Product-driven release targeting the second weakness of domestic models (after vision): **context
@@ -480,6 +500,23 @@ best ideas in Ruby. Full findings: `docs/node-ecosystem-borrowing.md`.
 # 中文版
 
 # CHANGELOG
+
+## v0.15.1 —— Recipe 闭环：run 草案可直接 dry_run（remove_node + flag_manual）
+
+- **Recipe 新增 op**（`remove_node`、`flag_manual`）：v0.15.0 的 run 草案遇到 extra/missing 区域会
+  schema 校验失败，弱模型被迫手写 Plugin API JS——闭环唯一的真断点。现在草案全部 op 可校验、可 dry_run
+- **remove_node**：校验（target 必填、reason 可选）+ JS 生成器带 PAGE 防护
+  （`page.remove()` 禁止——实测坑位，见 heuristics/figma_pitfalls.md）
+- **flag_manual 取代 add_node**：像素能证明"设计有渲染无"，但推不出该创建什么节点；该 op 校验通过、
+  预览可见，但编译只留 NOTE 注释并指向 figma-write 代码通道——诚实标注能力边界，不产垃圾 op。
+  `dry_run` 报告 `manual_flags` 数量并调整 `next_action`
+- **run 映射更新**：extra→remove_node、missing→flag_manual（带 reason + bbox）；notes 重写；
+  spec 断言 `Recipe.validate_schema(draft)` 为空
+- **figma-version 入档钩子**：存档成功后若 session 存在，自动写 `versions_saved` + record 一轮
+  （无 session 零副作用，失败仅 warn）
+- **run distill 修复**：BLOCKED 早退分支带上 goal/phase，`--distill=true` 三行不再退化为 "-"
+- **测试**：RSpec 418 examples（+14：新 recipe_ops 8 例——Recipe 此前完全无 spec——及 run/classify
+  期望更新）；minitest 全绿
 
 ## v0.15.0 —— 编排外挂：会话状态文件、一轮式流水线、上下文预算
 

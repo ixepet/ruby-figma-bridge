@@ -68,9 +68,10 @@ module RubyFigmaBridge
       end
 
       if missing_p
+        # v0.15.1：像素侧推不出该创建什么节点，recipe 语义为 flag_manual（人工通道），不再是 add_node
         return finalize(region, "missing",
                         "元素缺失：设计图该区域有内容（平均亮度 #{st[:lum_d].round(1)}），渲染图接近背景（#{st[:lum_r].round(1)}），检查节点是否被删除/隐藏、尺寸为 0 或 overflow 裁剪",
-                        "add_node", { design_lum: st[:lum_d].round(1), render_lum: st[:lum_r].round(1) }, pct)
+                        "flag_manual", { design_lum: st[:lum_d].round(1), render_lum: st[:lum_r].round(1) }, pct)
       end
       if extra_p
         return finalize(region, "extra",

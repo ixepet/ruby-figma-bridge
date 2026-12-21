@@ -35,9 +35,9 @@ module FigmaRun
   end
 
   # open_regions → recipe ops 映射（草案，target 为 bbox 占位符待填）：
-  #   offset→move+dx/dy、color→set_fill+hex（设计侧均色）、missing→add_node、extra→remove_node
-  # 注意：add_node/remove_node 不在 Recipe::SUPPORTED_OPS 内，草案里仅作占位提示，
-  # 需模型改写为 figma-write 代码通道或删除后才能 --dry_run（见 recipe_draft_notes）。
+  #   offset→move+dx/dy、color→set_fill+hex（设计侧均色）、missing→flag_manual、extra→remove_node
+  # v0.15.1：remove_node/flag_manual 已进 Recipe::SUPPORTED_OPS——草案整体可直接 dry_run；
+  # missing 场景像素侧推不出该造什么节点，转 flag_manual 显式引导人工通道（见 draft_notes）。
   def draft_ops(top_regions)
     Array(top_regions).map do |r|
       kind = (r[:kind] || r["kind"]).to_s
@@ -51,11 +51,18 @@ module FigmaRun
         hex = det[:to] || det["to"]
         hex ? { "op" => "set_fill", "target" => tgt, "hex" => hex } : nil
       when "missing"
-        { "op" => "add_node", "target" => tgt }
+        { "op" => "flag_manual", "target" => tgt, "bbox" => bbox_str(r[:bbox] || r["bbox"]),
+          "reason" => "设计有渲染无（元素缺失）：#{(r[:likely_cause] || r["likely_cause"] || "").strip}" }
       when "extra"
-        { "op" => "remove_node", "target" => tgt }
+        { "op" => "remove_node", "target" => tgt,
+          "reason" => "渲染多余元素（设计无）：#{(r[:likely_cause] || r["likely_cause"] || "").strip}" }
       end
     end.compact
+  end
+
+  def bbox_str(bb)
+    return nil unless bb.is_a?(Hash)
+    "#{bb[:x] || bb["x"]},#{bb[:y] || bb["y"]} #{bb[:w] || bb["w"]}x#{bb[:h] || bb["h"]}"
   end
 
   # target 占位符：像素区域只能给位置，节点名（命名即地址）必须由模型补
@@ -72,11 +79,18 @@ module FigmaRun
   def draft_notes(ops)
     notes = []
     notes << "target 为 bbox 占位符，执行前必须替换为实际节点名（命名即地址）" if ops.any?
-    unsupported = ops.map { |o| o["op"] } & %w[add_node remove_node]
-    unless unsupported.empty?
-      notes << "#{unsupported.join('/')} 不在 Recipe::SUPPORTED_OPS：需改写为 figma-write --code/--code_file（JS_KIT）实现，或从草案移除后再 --dry_run"
+    if ops.any? { |o| o["op"] == "flag_manual" }
+      notes << "flag_manual 不产生 JS（像素差异推不出该创建的节点内容）：请用 figma-bridge write --code/--code_file（JS_KIT）实现，或确认元素本就该省略后移除该 op"
     end
+    notes << "remove_node 编译时会挡掉 PAGE 类型（page.remove() 实战坑位），仅删普通节点" if ops.any? { |o| o["op"] == "remove_node" }
     notes
+  end
+
+  # BLOCKED 早退也带上会话上下文（goal/phase），让 --distill 三行不退化成 "-"
+  # （v0.15.1 修复；st 为 nil 的分支——未初始化/损坏——本就没有目标可报）
+  def blocked_ctx(st, status)
+    return status unless st
+    status.merge(goal: st.data["goal"], phase: st.data["phase"])
   end
 
   # 一轮式流水线。differ 可注入（spec 用假 diff 跑分支）：->(**kw){ diff_hash }
@@ -102,22 +116,22 @@ module FigmaRun
 
     render = args["render"].to_s
     if render.empty? || !File.exist?(render)
-      return [RubyFigmaBridge::Status.blocked(
+      return [blocked_ctx(st, RubyFigmaBridge::Status.blocked(
         code: "RUN_MISSING_INPUT",
         message: "缺少 --render（本地渲染截图）或文件不存在: #{render}",
         next_action: "figma-bridge run --render=render.png",
         evidence: [st_sp]
-      ), 1]
+      )), 1]
     end
     design = args["design"].to_s
     design = st.data["last_design_png"].to_s if design.empty?
     if design.empty? || !File.exist?(design)
-      return [RubyFigmaBridge::Status.blocked(
+      return [blocked_ctx(st, RubyFigmaBridge::Status.blocked(
         code: "RUN_MISSING_INPUT",
         message: "缺少 --design（设计截图），且 session 无可用 last_design_png: #{design.empty? ? "(未设置)" : design}",
         next_action: "figma-bridge run --render=render.png --design=design.png（或先 brief/screenshot 落设计图）",
         evidence: [st_sp]
-      ), 1]
+      )), 1]
     end
 
     differ ||= lambda { |**kw| RubyFigmaBridge::PixelDiff.compare(**kw) }
@@ -130,10 +144,10 @@ module FigmaRun
                          threshold: args["threshold"], metric: args["metric"].to_s,
                          driver: args["driver"].to_s, regions: true)
     rescue StandardError => e
-      return [RubyFigmaBridge::Status.blocked(
+      return [blocked_ctx(st, RubyFigmaBridge::Status.blocked(
         code: "RUN_DIFF_ERROR", message: "像素 diff 执行失败: #{e.message}",
         next_action: "figma-bridge doctor --json", evidence: [st_sp]
-      ), 1]
+      )), 1]
     end
 
     pass_threshold = (args["pass_threshold"].nil? ? 8 : args["pass_threshold"]).to_f

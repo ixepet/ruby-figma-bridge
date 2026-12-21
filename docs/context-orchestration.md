@@ -38,9 +38,11 @@ editor; FigmaToCode ships only an agent guide) — the vertical is open, the pat
 
 ## Known boundaries (documented, deliberate)
 
-- Recipe drafts emit `add_node`/`remove_node` as annotated placeholders (not yet in
-  `Recipe::SUPPORTED_OPS`); targets are `TODO:bbox(…)` because pixel regions cannot know node names
-  — naming is addressing, the model fills it.
+- ~~Recipe drafts emit `add_node`/`remove_node` as annotated placeholders~~ **Resolved in v0.15.1**:
+  `remove_node` is a first-class op (with a PAGE guard); `add_node` became `flag_manual` by design —
+  pixels cannot infer what node to create, so the op validates, previews, and compiles to a NOTE
+  pointing at the `figma-write` code channel. Drafts now pass `Recipe.validate_schema` end to end.
+- targets stay `TODO:bbox(…)` — naming is addressing, the model fills it.
 - Token estimation is heuristic (≈4 chars/token ASCII, ≈1.5 CJK), not BPE-exact; it gates budget
   decisions, not billing.
 - Budget compliance is on the tree payload; JSON keeps the complete machine-readable `folded`
@@ -48,9 +50,9 @@ editor; FigmaToCode ships only an agent guide) — the vertical is open, the pat
 
 ## Next candidates
 
-- `versions_saved` auto-hook in figma-version
+- ~~`versions_saved` auto-hook in figma-version~~ ✅ done in v0.15.1
+- ~~Extending Recipe ops so every draft op dry-runs directly~~ ✅ done in v0.15.1 (remove_node + flag_manual)
 - Baseline-from-git-history for batch diff (Argos idea, local variant)
-- Extending Recipe ops so every draft op dry-runs directly
 - Multi-file sessions (one session.json per node) with a top-level index
 
 ---
@@ -91,15 +93,18 @@ FigmaToCode 只有 agent guide）——领域空白，而模式已被验证。
 
 ## 已知边界（有意为之，已文档化）
 
-- recipe 草案中 `add_node/remove_node` 是带 notes 的占位 op（尚未进 `Recipe::SUPPORTED_OPS`）；
-  target 为 `TODO:bbox(…)`——像素区域无法知道节点名，命名即地址，由模型补
+- ~~recipe 草案中 `add_node/remove_node` 是带 notes 的占位 op（尚未进 `Recipe::SUPPORTED_OPS`）~~
+  ✅ v0.15.1 已解决：`remove_node` 成为一等 op（带 PAGE 防护）；`add_node` 改为 `flag_manual`——
+  像素推不出创建内容，该 op 校验通过、预览可见、编译留 NOTE 指向 figma-write 代码通道；
+  草案整体通过 `Recipe.validate_schema`
+- target 仍为 `TODO:bbox(…)`——命名即地址，由模型补
 - token 估算为启发式（ASCII≈4 字符/token、CJK≈1.5），用于预算判定而非精确计费
 - 预算作用于树体；json 保留完整机器可读 `folded` 数组（`estimated_tokens` 如实上报）——
   严格装预算用 `tree`/`yaml`
 
 ## 下一步候选
 
-- figma-version 的 `versions_saved` 自动钩子
+- ~~figma-version 的 `versions_saved` 自动钩子~~ ✅ v0.15.1 已完成
+- ~~扩充 Recipe ops 让草案全部可直接 dry_run~~ ✅ v0.15.1 已完成（remove_node + flag_manual）
 - 批量 diff 的 git 历史基线流（Argos 思路本地变体）
-- 扩充 Recipe ops 让草案全部可直接 dry_run
 - 多文件会话（每节点一个 session.json）+ 顶层索引

@@ -109,7 +109,7 @@ RSpec.describe "figma-run 命令 (scripts/figma-run.rb)" do
       expect(status[:recipe_draft]).to eq(File.join(out_dir, "recipe-draft.json"))
     end
 
-    it "recipe-draft 生成且 ops 映射对：offset→move+dx/dy、color→set_fill+hex、missing→add_node、extra→remove_node" do
+    it "recipe-draft 生成且 ops 映射对：offset→move+dx/dy、color→set_fill+hex、missing→flag_manual、extra→remove_node（v0.15.1 草案可直接 dry_run）" do
       status, = result
       draft = JSON.parse(File.read(status[:recipe_draft]))
       expect(draft["schema_version"]).to eq("1")
@@ -122,9 +122,13 @@ RSpec.describe "figma-run 命令 (scripts/figma-run.rb)" do
       fill = ops.find { |o| o["op"] == "set_fill" }
       expect(fill["hex"]).to eq("#22AA33")
       expect(fill["target"]).to include("TODO:bbox(0,0,50,50)")
-      expect(ops.map { |o| o["op"] }).to include("add_node", "remove_node")
-      # 草案 notes：占位 target + 不支持 op 的处置指引
-      expect(status[:recipe_draft_notes].join).to include("add_node/remove_node")
+      expect(ops.map { |o| o["op"] }).to include("flag_manual", "remove_node")
+      manual = ops.find { |o| o["op"] == "flag_manual" }
+      expect(manual["reason"]).to include("元素缺失")
+      # 草案整体必须通过 Recipe 校验（闭环断点已消除）
+      expect(RubyFigmaBridge::Recipe.validate_schema(draft)).to be_empty
+      # 草案 notes：占位 target + flag_manual 处置指引
+      expect(status[:recipe_draft_notes].join).to include("flag_manual")
       expect(status[:recipe_draft_notes].join).to include("节点名")
     end
 

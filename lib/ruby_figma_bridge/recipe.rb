@@ -22,7 +22,7 @@ require "json"
 
 module RubyFigmaBridge
   module Recipe
-    SUPPORTED_OPS = %w[set_text set_fill move resize cover_text clear_text clear_fill set_auto_layout set_padding set_item_spacing].freeze
+    SUPPORTED_OPS = %w[set_text set_fill move resize cover_text clear_text clear_fill set_auto_layout set_padding set_item_spacing remove_node flag_manual].freeze
     SUPPORTED_EXTENSIONS = %w[.json .toml].freeze
 
     # --- 输入加载（按扩展名分发，不做内容嗅探）---
@@ -176,6 +176,15 @@ module RubyFigmaBridge
         validate_required(op, "target", prefix, errors)
         validate_required(op, "spacing", prefix, errors)
         check_unknown_fields(op, %w[op target spacing], prefix, errors)
+      when "remove_node"
+        validate_required(op, "target", prefix, errors)
+        check_unknown_fields(op, %w[op target reason], prefix, errors)
+      when "flag_manual"
+        # 像素 diff 只能证明"设计有渲染无"，造什么节点无法从差异推断（v0.15.1 设计决策）：
+        # 校验通过、dry_run 可见，但编译 JS 时跳过，next_action 引导走 figma-write 人工通道
+        validate_required(op, "target", prefix, errors)
+        validate_required(op, "reason", prefix, errors)
+        check_unknown_fields(op, %w[op target reason bbox], prefix, errors)
       end
 
       errors
@@ -223,6 +232,13 @@ module RubyFigmaBridge
       target = op["target"]
       op_name = op["op"]
 
+      # flag_manual 不产生 JS：target 可能还是 TODO 占位，解析它没有意义；
+      # 以注释形式保留在编译产物里，供人工/模型转成 figma-write 代码
+      if op_name == "flag_manual"
+        return ["// NOTE(op[#{index}]): 需人工处理 — #{op['reason']}（target: #{target}）",
+                "// 像素差异无法推断应创建的节点内容，请改用 figma-bridge write --code/--code_file 实现"]
+      end
+
       # target 解析：限定在当前 page，防止越权
       # 注意：MCP 上下文中 figma.notify 不存在，用 console.warn + throw 替代
       lines << "const target_#{index} = findNodeByPath(#{target.inspect});"
@@ -264,6 +280,10 @@ module RubyFigmaBridge
         lines << "target_#{index}.paddingLeft = #{op['left'].to_f};" if op["left"]
       when "set_item_spacing"
         lines << "target_#{index}.itemSpacing = #{op['spacing'].to_f};"
+      when "remove_node"
+        # 实战坑位（heuristics/figma_pitfalls.md）：page.remove() 禁止——删除前挡掉 PAGE 类型
+        lines << "if (target_#{index}.type === 'PAGE') { console.warn('Refusing to remove PAGE: #{target}'); throw new Error('Refusing to remove a PAGE node'); }"
+        lines << "target_#{index}.remove();"
       end
 
       lines
@@ -282,12 +302,15 @@ module RubyFigmaBridge
         }
       end
 
+      manual = ops.count { |o| o["op"] == "flag_manual" }
       Status.done(
         code: "RECIPE_DRY_RUN_OK",
-        message: "Recipe 编译成功，共 #{ops.length} 个操作（dry_run，未写入 Figma）",
-        next_action: "review the preview, then run with --apply to write",
+        message: "Recipe 编译成功，共 #{ops.length} 个操作（dry_run，未写入 Figma）" \
+                 "#{manual.positive? ? "；其中 #{manual} 个 flag_manual 不产生 JS，需人工通道处理" : ""}",
+        next_action: manual.positive? ? "先处理 flag_manual（figma-write 代码通道），再 review 预览并 --apply" : "review the preview, then run with --apply to write",
         evidence: [],
         ops_preview: preview,
+        manual_flags: manual,
         compiled_js_lines: compile(data).lines.count
       )
     end
