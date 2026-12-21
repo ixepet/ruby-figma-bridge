@@ -26,6 +26,17 @@
 - **Five new `use_figma` pitfalls** in `heuristics/figma_pitfalls.md` (bilingual): `page.remove()` forbidden,
   `loadAllPagesAsync` unavailable, cross-page reference handling, whole-call atomic rollback,
   Arimo/`figma.mixed` fonts on imported text
+- **Doctor double-handshake fix** (from the 2026-12-21 local-MCP session): `doctor --ping` re-called
+  `connect!` after `RubyFigmaBridge.connect` had already handshaked, which the single-session local
+  Dev Mode server rejects with `HTTP 400 Server already initialized`; the ping check is now adaptive —
+  it lists tools and only calls `whoami` when present (the local server has none), otherwise reporting
+  server name/version/tool count
+- **Local vs remote toolsets documented** (README + troubleshooting, both languages): the local Dev Mode
+  MCP exposes ~10 read-oriented tools and accepts `figd_*` PATs via `X-Figma-Token` (verified, no remote
+  quota burn); the remote endpoint has the full 60-tool write set but accepts OAuth only — they are
+  complementary, not a priority order; plus single-session guidance (let the CLI handshake first,
+  `lsof -iTCP:3845` liveness check) and three more html_to_figma rules (fresh promptId per prompt,
+  `line-height >= 1.6`, ~10% extra width for Latin under Arimo)
 - **Tests**: 4 new minitest + 6 new RSpec cases covering auto detection, all explicit styles,
   strict-bearer with figd_ tokens and invalid values
 
@@ -387,6 +398,14 @@
   导入后服务端截图复验
 - **`heuristics/figma_pitfalls.md` 新增 5 个 `use_figma` 坑位**（双语）：禁 `page.remove()`、
   `loadAllPagesAsync` 不可用、跨页移动引用、单次调用原子回滚、导入文本 Arimo/`figma.mixed` 字体
+- **doctor 重复握手修复**（来自 2026-12-21 本地 MCP 打通会话）：`doctor --ping` 在
+  `RubyFigmaBridge.connect`（内部已握手）之后又调了一次 `connect!`，被单会话的本地 Dev Mode
+  服务以 `HTTP 400 Server already initialized` 拒绝；ping 检查改为自适应——先 `tools/list`，
+  存在 `whoami` 才调用（本地服务没有），否则报告服务名/版本/工具数
+- **本地 vs 远程工具集成文**（README + troubleshooting 双语）：本地 Dev Mode MCP 约 10 个读取类工具、
+  `figd_*` PAT 走 `X-Figma-Token` 实测可用且不烧远端额度；远程 60 工具含全部写入能力但只接受
+  OAuth——两者互补而非优先级；另记录单会话注意事项（让 CLI 先握手、`lsof -iTCP:3845` 查活）
+  与 html_to_figma 三条新规则（每 prompt 新 UUID、`line-height >= 1.6`、Arimo 英文预留 ~10% 宽度）
 - **测试**：minitest 4 个 + RSpec 6 个新用例，覆盖 auto 识别、全部显式样式、
   强制 bearer 对 figd_ 的行为与非法值
 

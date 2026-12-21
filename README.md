@@ -219,6 +219,22 @@ falls back to chunky_png when vips is missing — vips is no longer a hard requi
 Token hygiene: keep the token in a `chmod 600` file (e.g. `~/.config/ruby-figma-bridge/oauth_token`) and
 inject it at call time (`export FIGMA_OAUTH_TOKEN=$(cat ...)`), so it never lands in chat logs or shell history.
 
+**Local Dev Mode MCP vs remote MCP — two different toolsets (complementary, not a priority order)**:
+
+| | Local Dev Mode (`127.0.0.1:3845`) | Remote (`mcp.figma.com/mcp`) |
+|---|---|---|
+| Tool count | ~10 | 60 |
+| Representative tools | `get_design_context`, `get_code`, `get_image`, `get_screenshot`, `get_metadata`, `get_figjam`, `get_variable_defs`, `get_motion_context`, code-connect suite | `whoami`, `use_figma`, `html_to_figma`, `create_new_file`, `save_file_version`, `weave_*` |
+| Data scope | the file currently open in the desktop app | any cloud file |
+| Auth | `figd_*` PAT via `X-Figma-Token` (verified) or OAuth | OAuth access token only (`mcp:connect`) |
+| Rate limit | none from the remote quota | remote per-seat quota (Starter ≈ 20/month) |
+| Best for | read-side design-to-code: brief / lint / screenshot / diff | file creation, writes, component building |
+
+So read workflows can run fully locally with a PAT (no remote quota burn); write workflows need the
+remote endpoint. The local server is single-session: let the CLI handshake first (don't curl-probe
+before it) and check it is up with `lsof -iTCP:3845 -sTCP:LISTEN` (the port disappears when the
+desktop app quits or the file closes).
+
 **2. Run commands** (v0.8+ recommends the new CLI `bin/ruby-figma-bridge` with short subcommands; the old `bin/ruby-figma` still works but prints a deprecation warning):
 ```bash
 # New CLI (v0.8+)
@@ -536,6 +552,21 @@ figma-bridge/
 
 Token 卫生：令牌放 `chmod 600` 的文件（如 `~/.config/ruby-figma-bridge/oauth_token`），
 调用时 `export FIGMA_OAUTH_TOKEN=$(cat ...)` 注入，避免明文进入聊天记录或 shell 历史。
+
+**本地 Dev Mode MCP 与远程 MCP 是两套不同工具集（互补关系，不存在谁优先）**：
+
+| | 本地 Dev Mode（`127.0.0.1:3845`） | 远程（`mcp.figma.com/mcp`） |
+|---|---|---|
+| 工具数量 | ~10 个 | 60 个 |
+| 代表工具 | `get_design_context`、`get_code`、`get_image`、`get_screenshot`、`get_metadata`、`get_figjam`、`get_variable_defs`、`get_motion_context`、code connect 系列 | `whoami`、`use_figma`、`html_to_figma`、`create_new_file`、`save_file_version`、`weave_*` 系列 |
+| 数据来源 | 桌面端**当前打开的文件** | 云端任意文件 |
+| 鉴权 | `figd_*` PAT 走 `X-Figma-Token`（实测可用）或 OAuth | 仅接受 OAuth access token（`mcp:connect`） |
+| 额度 | 不消耗远端额度 | 远端按席位限流（Starter 约 20 次/月） |
+| 适用场景 | **读设计稿**做 design-to-code：brief / lint / screenshot / diff | 建文件、写入、组件搭建等文件管理 |
+
+即：读取类工作流可用 PAT 在本地完全闭环（不烧远端额度）；写入类必须走远程。本地服务是**单会话**的：
+让 CLI 第一个握手（别先用 curl 探测），并用 `lsof -iTCP:3845 -sTCP:LISTEN` 确认存活
+（桌面 App 退出或关闭文件后端口会消失）。
 
 **2. 运行命令**（v0.8+ 推荐新 CLI `bin/ruby-figma-bridge`，短子命令；旧 `bin/ruby-figma` 仍可用但会打印废弃警告）：
 ```bash

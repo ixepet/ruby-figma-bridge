@@ -9,6 +9,8 @@
 
 1. **Write self-contained HTML** (inline CSS, no external assets) and submit via the one-time
    `submitUrl` (`curl -X POST -H "Content-Type: text/html" --data-binary @file.html`).
+   Each user prompt needs a **fresh promptId (UUID)** — never reuse across prompts; frames land
+   on the *current page* named "Document", so confirm which page is current before importing.
 2. **Pre-render locally before importing**: render the same HTML to PNG with a local browser
    (e.g. Ruby `ferrum` + system Chrome) and inspect for overflow/overlap/clipping.
    Zero new dependencies if the machine already has Chrome + a Ruby driver.
@@ -30,6 +32,10 @@
    (label column + swatch column + flex text column).
 6. **Long text near container edges** may not wrap and gets `overflow: hidden`-clipped by the
    server renderer — insert explicit `<br>` for key text and leave slack.
+7. **Generous line height** (`line-height >= 1.6`) — the Arimo-mapped text needs more vertical room
+   than Chrome previews suggest.
+8. **Mixed CJK + Latin**: English renders ~wider under Arimo — budget roughly 10% extra width
+   for Latin runs inside fixed containers.
 
 ## After import
 
@@ -51,6 +57,8 @@
 
 1. **写自包含 HTML**（内联 CSS、无外部资源），经一次性 `submitUrl` 提交
    （`curl -X POST -H "Content-Type: text/html" --data-binary @file.html`）。
+   每个用户 prompt 需要**全新的 promptId（UUID）**，不可跨 prompt 复用；frame 落在**当前页面**、
+   命名为 "Document"，导入前先确认当前页是谁。
 2. **导入前本地预渲染**：用本地浏览器（如 Ruby `ferrum` + 系统 Chrome）把同一份 HTML 渲染成 PNG，
    检查溢出/重叠/裁切。机器已有 Chrome + Ruby 驱动时零新依赖。
 3. **导入**，然后**必须用 `get_screenshot` 服务端截图复验**——服务端渲染与本地预检仍可能有差异。
@@ -68,6 +76,8 @@
 5. **长内容多列表格易挤压** → 改用**卡片式垂直布局**（标签列 + 色块列 + flex 文本列）。
 6. **贴近容器边缘的长文本**在服务端渲染器下可能不换行而被 `overflow: hidden` 裁切 →
    关键文本加显式 `<br>` 并留余量。
+7. **行高留足**（`line-height >= 1.6`）——映射为 Arimo 后需要的纵向空间比 Chrome 预览更大。
+8. **中英混排**：英文在 Arimo 下度量偏宽约 10%——定宽容器里的英文要额外预留宽度。
 
 ## 导入之后
 

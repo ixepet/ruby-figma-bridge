@@ -108,8 +108,9 @@ inject via `export FIGMA_OAUTH_TOKEN=$(cat ...)` — never paste it into chats, 
    (`claude mcp add --transport http figma https://mcp.figma.com/mcp` + browser login, or
    `codex mcp login figma`), reuse that **OAuth access token** — export it and point
    `bearer_token_env_var` at it. See the respective client's docs for where it stores the credential.
-2. **Figma personal access token (`figd_*`)**: works for the Figma REST API (verify via `GET /v1/me`);
-   it does **not** authenticate against the remote MCP server (measured 401, both headers).
+2. **Figma personal access token (`figd_*`)**: works for the Figma REST API (verify via `GET /v1/me`)
+   and for the **local Dev Mode MCP** (`X-Figma-Token`, verified); it does **not** authenticate against
+   the remote MCP server (measured 401, both headers).
 3. **Local desktop fallback (no token)**: when remote auth is unavailable in your environment, enable the
    desktop MCP server in Figma desktop (Dev Mode → right sidebar) and set `use_remote = false` —
    it reuses the desktop login session, no token handling at all.
@@ -125,6 +126,20 @@ The configuration file must contain:
 [mcp_servers.figma]
 url = "http://127.0.0.1:3845/mcp"
 ```
+
+### `Server already initialized` (HTTP 400) on local Dev Mode MCP
+
+The local Dev Mode MCP server is single-session: it accepts exactly one `initialize`.
+- Fixed in v0.12.7: `RubyFigmaBridge.connect` already handshakes and `doctor --ping` no longer
+  re-calls `connect!`; the ping check also adapts to the smaller local toolset (no `whoami` →
+  reports server name/version and tool count instead).
+- If you probed the endpoint manually (curl `initialize`) before running the CLI, the session slot
+  is consumed — restart the desktop MCP server, or simply let the CLI handshake first.
+- Connection refused: port 3845 disappears when the desktop app quits or the file closes.
+  Check with `lsof -iTCP:3845 -sTCP:LISTEN` and re-enable Dev Mode → MCP server in the right sidebar.
+- The local server exposes ~10 read-oriented tools (no `whoami`/`use_figma`/`html_to_figma`) —
+  a toolset difference, not a failure. Writes/file management need the remote endpoint
+  (see the Local vs Remote table in README; local reads cost no remote quota and accept `figd_*` PATs).
 
 ## Usage Issues
 
@@ -287,10 +302,10 @@ Token 卫生：令牌放 `chmod 600` 文件（如 `~/.config/ruby-figma-bridge/o
    若 Claude Code 或 Codex CLI 已完成 Figma 远程 OAuth（`claude mcp add --transport http figma https://mcp.figma.com/mcp` +
    浏览器授权，或 `codex mcp login figma`），复用那个 **OAuth access token**——导出后让
    `bearer_token_env_var` 指向它；凭据存放位置见对应客户端文档。
-2. **Figma 个人访问令牌（`figd_*`）**：对 Figma REST API 有效（`GET /v1/me` 验证）；
-   **不能**通过远程 MCP 鉴权（实测 401，两种请求头均不行）。
+2. **Figma 个人访问令牌（`figd_*`）**：对 Figma REST API 有效（`GET /v1/me` 验证），对**本地 Dev Mode
+   MCP** 也有效（`X-Figma-Token`，实测通过）；但**不能**通过远程 MCP 鉴权（实测 401，两种请求头均不行）。
 3. **本地桌面兜底（免 token）**：当前环境远程鉴权走不通时，在 Figma 桌面端启用 desktop MCP server
-   （Dev Mode → 右侧栏）并设 `use_remote = false`——直接复用桌面端登录态，完全不碰 token。
+   （Dev Mode → 右侧栏）并设 `use_remote = false`——复用桌面端登录态，读取类工作流本地闭环。
 
 `ruby-figma-bridge doctor` 会显示配置期望的 token 环境变量、是否已设置、以及实际生效的鉴权样式。
 
@@ -302,6 +317,19 @@ Token 卫生：令牌放 `chmod 600` 文件（如 `~/.config/ruby-figma-bridge/o
 [mcp_servers.figma]
 url = "http://127.0.0.1:3845/mcp"
 ```
+
+### 本地 Dev Mode MCP 报 `Server already initialized`（HTTP 400）
+
+本地 Dev Mode MCP 服务是**单会话**的：只接受一次 `initialize`。
+- v0.12.7 已修复：`RubyFigmaBridge.connect` 内部已握手，`doctor --ping` 不再重复 `connect!`；
+  存活检查同时自适应小工具集（无 `whoami` → 改报服务名/版本/工具数）。
+- 若你在跑 CLI 之前先用 curl `initialize` 手工探测过，会话槽已被占用——重启桌面 MCP 服务，
+  或干脆让 CLI 第一个握手。
+- 连接被拒：桌面 App 退出或关闭文件后 3845 端口会消失。先 `lsof -iTCP:3845 -sTCP:LISTEN`
+  确认，再到 Dev Mode → 右侧栏重新启用。
+- 本地服务只有约 10 个读取类工具（没有 `whoami`/`use_figma`/`html_to_figma`）——这是**工具集差异**
+  不是故障；写入/文件管理需走远程（见 README 本地 vs 远程对照表；本地读取不烧远端额度，
+  `figd_*` PAT 实测可用）。
 
 ## 使用问题
 

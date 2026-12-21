@@ -206,7 +206,7 @@ def main
                  "#{si["name"] || "Figma MCP"} #{si["version"]}，#{tools.length} 个工具（当前服务无 whoami：本地 Dev Mode 服务工具集较小，属正常）")
       end
     rescue StandardError => e
-      add.call("MCP 握手 + whoami", "fail", e.message[0, 120],
+      add.call("MCP 握手", "fail", e.message[0, 120],
                "检查 config 中的 url 是否正确，或 Figma Desktop Dev Mode 是否启用")
     end
   end
