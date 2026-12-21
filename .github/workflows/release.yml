@@ -26,8 +26,10 @@ jobs:
 
       # 执行 rake release:构建 gem、生成 Sigstore attestation、
       # 经 OIDC 推送并等待 RubyGems 可查询。
-      # 首次发布新 gem 时需在 RubyGems.org 设置 pending trusted publisher。
+      # owner：首次发布新 gem 时声明归属的 RubyGems 账号 ID（pending trusted publisher 页面上的 immutable ID）。
       - uses: rubygems/release-gem@v1
+        with:
+          owner: "256233"
 
       # Release notes 取 CHANGELOG 对应版本的段落，段落缺失时退回 "See CHANGELOG.md."
       - name: Create GitHub Release
