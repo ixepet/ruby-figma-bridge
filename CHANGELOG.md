@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## v0.16.3 — Cross-platform test fix: shell-free bin listing
+
+- **`test/test_scripts.rb`**: `test_bin_lists_all_commands` ran the CLI through backticks with
+  `2>/dev/null`; on Windows Ruby's backticks fall through to cmd.exe, which parses `/dev/null`
+  as a Windows path and fails with "The system cannot find the path specified." — a stable
+  failure reported from a real Git Bash environment (`bin/ruby-figma list` itself was fine).
+  Now uses `Open3.capture3` with array args: no shell at all, spaces in the project path
+  handled natively, stderr captured and dropped
+- No runtime code changed; the bump only ships the test fix in the gem
+
 ## v0.16.2 — Review polish: offset+color attribution, --json quiet mode, platform install hints, store copy
 
 Five findings from hands-on review of v0.16.x:
@@ -564,6 +574,15 @@ best ideas in Ruby. Full findings: `docs/node-ecosystem-borrowing.md`.
 # 中文版
 
 # CHANGELOG
+
+## v0.16.3 —— 跨平台测试修复：bin 列表断言不再经过 shell
+
+- **`test/test_scripts.rb`**：`test_bin_lists_all_commands` 此前用反引号 + `2>/dev/null`；
+  Windows 下 Ruby 反引号落到 cmd.exe，把 `/dev/null` 当 Windows 路径解析，稳定报
+  "The system cannot find the path specified."（Git Bash 环境实测反馈；
+  `bin/ruby-figma list` 本身输出完全正确）。改为 `Open3.capture3` 数组参数——
+  完全不经 shell，含空格的项目路径天然安全，stderr 捕获后丢弃
+- 未改动任何运行时代码，本版本号仅让测试修复随包发布
 
 ## v0.16.2 —— 评审修补：offset+color 组合归因、--json 静默、平台化安装提示、商店文案
 

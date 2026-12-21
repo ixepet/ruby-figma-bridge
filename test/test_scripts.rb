@@ -4,6 +4,7 @@
 #   3. bin/ruby-figma list 能列出全部命令
 # 运行: ruby test/test_scripts.rb
 require "minitest/autorun"
+require "open3"
 
 class TestScripts < Minitest::Test
   ROOT = File.expand_path("..", __dir__)
@@ -36,9 +37,10 @@ class TestScripts < Minitest::Test
   end
 
   def test_bin_lists_all_commands
-    # 注意：项目路径可能含空格，必须给命令加引号
-    list = `ruby "#{File.join(ROOT, 'bin/ruby-figma')}" list 2>/dev/null`
-    assert !$?.nil? && $?.success?, "bin/ruby-figma list 执行失败"
+    # Open3 数组参数不经 shell：Windows（cmd.exe 会把 /dev/null 当路径报错）
+    # 与含空格的项目路径都天然安全；stderr 直接丢弃即可
+    list, _err, status = Open3.capture3("ruby", File.join(ROOT, "bin/ruby-figma"), "list")
+    assert status.success?, "bin/ruby-figma list 执行失败"
     scripts.each do |f|
       assert_includes list, File.basename(f, ".rb"), "bin/ruby-figma list 缺少 #{File.basename(f)}"
     end
