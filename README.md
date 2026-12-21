@@ -1,13 +1,15 @@
 # ruby-figma-bridge —— Figma MCP Ruby 桥接工具
 
+[![Gem Version](https://badge.fury.io/rb/ruby-figma-bridge.svg)](https://badge.fury.io/rb/ruby-figma-bridge)
+[![CI](https://github.com/ixepet/ruby-figma-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/ixepet/ruby-figma-bridge/actions/workflows/ci.yml)
+[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
+
 > 目标：参考 Claude Code / Codex 操作 Figma 的逻辑与调用方式，在本地用 Ruby 固化成一套可复用脚本，
 > 补齐 Figma MCP 在本地 CLI 化、流程固化与还原度验收上的差距。
->
-> 项目位置：`/Volumes/Lenovo 1To/DevWorkspace/Documents/figma-bridge/`（以后都在这个目录下操作）
 
 ## 安装
 
-### 从 RubyGems 安装（发布后）
+### 从 RubyGems 安装
 
 ```bash
 gem install ruby-figma-bridge

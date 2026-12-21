@@ -24,10 +24,26 @@ jobs:
           ruby-version: "3.4"
           bundler-cache: true
 
+      # 幂等守卫：该版本已在 RubyGems 发布过则跳过推送（重打 tag 时避免重复推送失败）
+      - name: Check if version already published
+        id: published
+        run: |
+          ruby -e '
+            require "net/http"
+            require "uri"
+            require "json"
+            version = ENV.fetch("GITHUB_REF_NAME").delete_prefix("v")
+            uri = URI.parse("https://rubygems.org/api/v1/gems/ruby-figma-bridge.json")
+            res = Net::HTTP.get_response(uri)
+            current = res.code == "200" ? JSON.parse(res.body)["version"] : nil
+            File.open(ENV.fetch("GITHUB_OUTPUT"), "a") { |f| f.puts("skip=#{current == version}") }
+          '
+
       # 执行 rake release:构建 gem、生成 Sigstore attestation、
       # 经 OIDC 推送并等待 RubyGems 可查询。
       # owner：首次发布新 gem 时声明归属的 RubyGems 账号 ID（pending trusted publisher 页面上的 immutable ID）。
       - uses: rubygems/release-gem@v1
+        if: steps.published.outputs.skip != 'true'
         with:
           owner: "256233"
 
@@ -44,8 +60,14 @@ jobs:
             body += "\n## Install\n\n```ruby\ngem \"ruby-figma-bridge\", \"#{version}\"\n```\n"
             File.write("release-notes.md", body)
           '
-          gh release create "$GITHUB_REF_NAME" \
-            --title "ruby-figma-bridge $GITHUB_REF_NAME" \
-            --notes-file release-notes.md \
-            --verify-tag \
-            --latest
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" \
+              --title "ruby-figma-bridge $GITHUB_REF_NAME" \
+              --notes-file release-notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --title "ruby-figma-bridge $GITHUB_REF_NAME" \
+              --notes-file release-notes.md \
+              --verify-tag \
+              --latest
+          fi

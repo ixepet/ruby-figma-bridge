@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## v0.12.2 — SKILL front matter 修复与 README 完善
+
+- **SKILL.md**：修复 YAML front matter 解析错误（description 折为单行、`requires` 值加引号），
+  此前 GitHub 页面报 `could not find expected ':'`，Agent 加载 Skill 会失败
+- **README**：顶部新增 Gem Version / CI / License 徽章；删除本地绝对路径；gem 已发布，更新安装说明
+- **CHANGELOG**：清理历史条目中的本地绝对路径
+- **release.yml**：新增「版本已发布则跳过推送」幂等守卫，GitHub Release 已存在时改为编辑
+
 ## v0.12.1 — 许可证改为 BSD-3-Clause，发布流程对齐 powertom 规范
 
 ### 变更
@@ -33,7 +41,7 @@
 - `use_figma`、`get_figjam` 等 Figma MCP 工具名不变
 
 ### 注意事项
-- 项目根目录名（`/Volumes/.../figma-bridge/`）需手动重命名（会话工作目录无法自改）
+- 项目根目录名需手动重命名（会话工作目录无法自改）
 - 已有配置文件中的 `client_info.name` 可手动更新，不影响功能
 - 旧的 `FIGMA_BRIDGE_CONFIG` 环境变量需改为 `RUBY_FIGMA_BRIDGE_CONFIG`
 

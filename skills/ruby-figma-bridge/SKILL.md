@@ -1,9 +1,7 @@
 ---
 name: ruby-figma-bridge
-description: Use when the user provides a Figma URL, asks for design-to-code,
-pixel fidelity verification, layer organization lint, or write-back edits
-via ruby-figma-bridge CLI.
-requires: ruby-figma-bridge >= 0.9, < 1.0
+description: Use when the user provides a Figma URL, asks for design-to-code, pixel fidelity verification, layer organization lint, or write-back edits via ruby-figma-bridge CLI.
+requires: "ruby-figma-bridge >= 0.9, < 1.0"
 ---
 
 # ruby-figma-bridge Skill (v2 — 配方化)
