@@ -86,7 +86,7 @@ RSpec.describe RubyFigmaBridge::DiffClassify do
   end
 
   describe "missing / extra：一侧为背景" do
-    it "设计有白色块、渲染删除 → missing（add_node）" do
+    it "设计有白色块、渲染删除 → missing（flag_manual，v0.15.1 起像素推不出创建内容）" do
       d = canvas(120, 120); put_block(d, 120, 40, 40, 30, 30, [245, 245, 245])
       r = canvas(120, 120)
       regs = extract_and_classify(d, r, 120, 120, threshold: 8, metric: "bandmean")
@@ -94,7 +94,7 @@ RSpec.describe RubyFigmaBridge::DiffClassify do
       expect(regs[0][:kind]).to eq("missing")
       expect(regs[0][:details][:design_lum]).to be > 200
       expect(regs[0][:details][:render_lum]).to be < 1
-      expect(regs[0][:suggested_recipe]).to eq("add_node")
+      expect(regs[0][:suggested_recipe]).to eq("flag_manual")
     end
 
     it "反向（渲染多出一块）→ extra（remove_node）" do
