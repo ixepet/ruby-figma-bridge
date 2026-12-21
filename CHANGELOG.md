@@ -3,7 +3,9 @@
 ## v0.12.7 — Configurable MCP auth header; figd_* PATs auto-routed to X-Figma-Token
 
 - **Bug**: `McpClient#post` hardcoded `Authorization: Bearer`, so Figma personal access tokens
-  (`figd_*`) could not authenticate — the remote MCP server expects them via the `X-Figma-Token` header
+  (`figd_*`) could not authenticate on endpoints that require the `X-Figma-Token` header
+  (Figma REST API, local Dev Mode MCP — the remote MCP accepts OAuth access tokens only; see the
+  field-evidence correction below)
 - **New config key**: `[mcp_servers.figma] auth_header = "auto" | "bearer" | "x-figma-token" | "none"`.
   Default `auto`: tokens with the `figd_` prefix go to `X-Figma-Token`, everything else to `Authorization: Bearer`
   (so existing OAuth setups are unaffected and PATs work with zero config); explicit values are honored strictly;
@@ -379,7 +381,8 @@
 ## v0.12.7 — MCP 鉴权头可配置；figd_ 个人访问令牌自动走 X-Figma-Token
 
 - **Bug**：`McpClient#post` 硬编码 `Authorization: Bearer`，导致 Figma 个人访问令牌（`figd_*`）
-  无法鉴权——远程 MCP 要求该令牌走 `X-Figma-Token` 头
+  无法在要求 `X-Figma-Token` 头的端点鉴权（Figma REST API、本地 Dev Mode MCP——远程 MCP 仅接受
+  OAuth access token；见下方实测更正条目）
 - **新配置项**：`[mcp_servers.figma] auth_header = "auto" | "bearer" | "x-figma-token" | "none"`。
   默认 `auto`：`figd_` 前缀令牌走 `X-Figma-Token`，其余走 `Authorization: Bearer`
   （既有 OAuth 用法零影响，PAT 免配置直连）；显式值严格生效；非法值抛明确 McpError
