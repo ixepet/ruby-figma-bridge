@@ -5,6 +5,10 @@
 #     贴合 LLM 训练分布；Figma 专有元数据（scrollBehavior、constraints 细节等）默认剥离
 #   - globalVars 去重：重复出现的样式对象（fills/text style 等）抽到全局表，节点里只留引用
 #   - 三种输出：json（默认结构）、yaml（同结构 YAML）、tree（位置编码行 + globalVars 块，最省）
+# v0.15.0 上下文预算（借鉴 Aider repo-map：不是塞进去，是排序装预算）：
+#   - convert(tree, format:, budget:) 给 budget（近似 token 数）时按重要性排序、超限逐级折叠子树，
+#     输出永远装得进弱模型上下文窗口；尾部固定附 folded: 清单（id/name/depth，可按需再 fetch 展开）
+#   - 不带 budget 时输出与 v0.13.0 逐字节一致
 # 纯 stdlib（psych 随 Ruby 提供），不发网络。
 
 require "json"
@@ -64,10 +68,19 @@ module RubyFigmaBridge
     module_function
 
     # 入口：tree 为 REST 响应 Hash（含 document / nodes / 或直接节点）；format: json|yaml|tree
-    def convert(tree, format: "yaml")
+    # budget（近似 token 数）非空时启用预算化：
+    #   json 返回 Hash（tree/globalVars/budget/folded 元数据），yaml/tree 返回带注释行的文本；
+    #   budget 为 nil 时返回字符串，输出与不带 budget 逐字节一致。
+    def convert(tree, format: "yaml", budget: nil)
       root = normalize_input(tree)
       dedup = {}
       body = walk(root, dedup, compact: format == "tree")
+      return render_plain(body, dedup, format) if budget.nil?
+      apply_budget(body, dedup, format, budget)
+    end
+
+    # 不带预算的常规渲染（json/yaml 为字符串；也是预算阶段的估算基准）
+    def render_plain(body, dedup, format)
       case format.to_s
       when "json" then JSON.pretty_generate(flatten_result(body, dedup))
       when "yaml" then to_yaml(flatten_result(body, dedup))
@@ -154,6 +167,10 @@ module RubyFigmaBridge
     def render_node(node, depth, lines)
       return unless node
       pad = "  " * depth
+      if node["collapsed"] # 预算折叠占位行（见 apply_budget）
+        lines << pad + node["collapsed"]
+        return
+      end
       head = [node["id"], node["name"], node["type"]].compact.join("|")
       attrs = node.reject { |k, _| %w[id name type children].include?(k) }
                   .map { |k, v| "#{TREE_SHORT[k] || k}=#{attr_str(v)}" }
@@ -171,6 +188,232 @@ module RubyFigmaBridge
 
     def compact_json(v)
       JSON.generate(v).gsub(/\s/, "")
+    end
+
+    # ---------- v0.15.0 上下文预算（spec/budget_spec.rb） ----------
+
+    # 近似 token 启发式估算（不依赖 tiktoken，按主流 BPE 分布取整口径）：
+    #   英文/ASCII ≈ 4 字符/token；CJK（汉字/假名/谚文/全角标点）≈ 1.5 字符/token。
+    #   只用于预算判定与元数据报告，不是精确分词计数。
+    CJK_RE = /[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\u3000-\u303F\uFF00-\uFFEF]/
+
+    def estimate_tokens(str)
+      s = str.to_s
+      cjk = s.scan(CJK_RE).size
+      ((s.length - cjk) / 4.0 + cjk / 1.5).ceil
+    end
+
+    # 重要性权重（Aider repo-map PageRank 的领域化规则版——设计树不建引用图，用规则打分，
+    # 分数越高越先进预算；对应需求「深度浅>深 / 可见内容 / 面积大且在可视区 / 有样式负载 / 交互关键词」）：
+    BUDGET_WEIGHTS = {
+      depth_penalty: 10,   # 每层扣 10 分：顶层结构是骨架，先留
+      text: 60,            # TEXT 类型或含 characters：直接可见内容
+      media: 25,           # 图片/矢量类型：视觉内容
+      area_max: 30,        # bbox 面积加分：w*h/10000，封顶 30，大块更可能是主内容
+      onscreen: 20,        # 可视区（x,y ≥ 0）加分；离屏负坐标通常是草稿/废弃
+      style: 15,           # 带 fills/strokes/font/effects 样式负载 > 空容器
+      keyword: 25          # 名字含 button/nav/card/title 等交互关键词
+    }.freeze
+    BUDGET_KEYWORDS = /button|btn|nav|card|title|header|footer|hero|标题|按钮|导航|卡片|头部|底部/i
+    BUDGET_MEDIA = %w[IMAGE RECTANGLE ELLIPSE VECTOR LINE STAR POLYGON BOOLEAN_OPERATION].freeze
+
+    # 单节点自身重要性（depth 传 >0 时叠加深度扣分；子树聚合用 depth: 0）
+    def importance_score(node, depth: 0)
+      w = BUDGET_WEIGHTS
+      score = -w[:depth_penalty] * depth
+      type = node["type"].to_s
+      score += w[:text] if type == "TEXT" || node["text"]
+      score += w[:media] if BUDGET_MEDIA.include?(type)
+      if node["box"].is_a?(Hash)
+        b = node["box"]
+        score += [w[:area_max], (b["w"].to_i * b["h"].to_i) / 10_000].min
+        score += w[:onscreen] unless b["x"].to_i.negative? || b["y"].to_i.negative?
+      end
+      score += w[:style] if %w[fills strokes font effects].any? { |k| node.key?(k) }
+      score += w[:keyword] if node["name"].to_s.match?(BUDGET_KEYWORDS)
+      score
+    end
+
+    # 子树重要性 = 自身 + Σ 后代自身分（装着重要内容的容器不该先被折）
+    def subtree_score(node)
+      importance_score(node) + Array(node["children"]).sum { |c| subtree_score(c) }
+    end
+
+    def offscreen?(node)
+      b = node["box"]
+      b.is_a?(Hash) && (b["x"].to_i.negative? || b["y"].to_i.negative?)
+    end
+
+    def count_subtree(node)
+      1 + Array(node["children"]).sum { |c| count_subtree(c) }
+    end
+
+    # 前序索引 [{node:, parent:, depth:}]，parent 用于在 children 数组里原位替换占位
+    def index_nodes(node, depth, acc, parent = nil)
+      acc << { node: node, depth: depth, parent: parent }
+      Array(node["children"]).each { |c| index_nodes(c, depth + 1, acc, node) }
+      acc
+    end
+
+    # 把 entry 折叠为一行占位 "[collapsed: 名称 id, N nodes]"（保留父引用 id/name），记入 folded 清单
+    def fold!(entry, folded)
+      node = entry[:node]
+      label = "[collapsed: #{[node["name"], node["id"]].compact.join(" ")}, #{count_subtree(node)} nodes]"
+      placeholder = { "id" => node["id"], "name" => node["name"], "collapsed" => label }
+      parent = entry[:parent]
+      if parent["children"].is_a?(Array) && (i = parent["children"].index(node))
+        parent["children"][i] = placeholder
+      end
+      folded << { "id" => node["id"], "name" => node["name"], "depth" => entry[:depth] }
+    end
+
+    # 连续 ≥3 个折叠占位合并为一行（否则占位行自身会把预算吃回去——实测 30 个离屏
+    # 兄弟节点逐行折叠反而超预算）。id/name 保留首个，完整清单在 folded 区块/JSON folded 数组。
+    def merge_placeholder_runs!(node)
+      kids = node["children"]
+      return unless kids.is_a?(Array)
+      i = 0
+      while i < kids.size
+        if kids[i].is_a?(Hash) && kids[i]["collapsed"]
+          j = i
+          j += 1 while j < kids.size && kids[j].is_a?(Hash) && kids[j]["collapsed"]
+          run = kids[i...j]
+          if run.size >= 3
+            first = run.first
+            total = run.sum { |p| p["nodes"] || 1 }
+            kids[i, run.size] = [{ "id" => first["id"], "name" => "#{run.size} folded", "collapsed" =>
+              "[collapsed: #{run.size} nodes × #{total} total, from #{[first["name"], first["id"]].compact.join(" ")}]",
+              "nodes" => total }]
+            i += 1
+          else
+            i = j
+          end
+        else
+          i += 1
+        end
+      end
+      kids.each { |c| merge_placeholder_runs!(c) if c.is_a?(Hash) && !c["collapsed"] }
+      node
+    end
+
+    # 折叠后 globalVars 里可能已无引用，剪掉避免白占预算
+    def prune_globals!(body, dedup)
+      return if dedup.empty?
+      used = collect_refs(body, [])
+      dedup.reject! { |_sig, key| !used.include?(key) }
+    end
+
+    def collect_refs(obj, acc)
+      case obj
+      when Hash
+        acc << obj["$ref"] if obj["$ref"].is_a?(String)
+        obj.each_value { |v| collect_refs(v, acc) }
+      when Array
+        obj.each { |v| collect_refs(v, acc) }
+      end
+      acc
+    end
+
+    # 超限判定（有副作用：渲染前先剪无引用全局样式）。每轮重渲染估算，O(n²) 量级，
+    # 对设计树规模（数百节点）足够快。
+    def over_budget?(body, dedup, format, limit)
+      prune_globals!(body, dedup)
+      estimate_tokens(render_plain(body, dedup, format)) > limit
+    end
+
+    # 装预算主流程：先完整输出；超限则按序降级——
+    #   ① collapse_offscreen：离屏子树（负坐标）整支折叠
+    #   ② collapse_deep：深层子树按 [最深、子树分最低] 逐个折叠，装得下即停
+    #   ③ skeleton：仍超限则只保留 top 层骨架（root + 深度 1），更深层全折
+    # 尾部固定附 folded 清单；返回：json → Hash，yaml/tree → 带 "# budget: …" 注释行的文本。
+    # 注意：预算判定作用于树体；json 的 folded 数组是机器可读的完整清单（供反向 fetch），
+    # 计入 estimated_tokens 后总量可能如实超限——要严格装预算请用 tree/yaml。
+    def apply_budget(body, dedup, format, budget)
+      limit = begin
+        Integer(budget)
+      rescue ArgumentError, TypeError
+        raise Error, "budget 需为正整数 token 数: #{budget.inspect}"
+      end
+      raise Error, "budget 需为正整数 token 数: #{budget.inspect}" if limit <= 0
+
+      folded = []
+      strategy = "full"
+
+      if over_budget?(body, dedup, format, limit)
+        strategy = "collapse_offscreen"
+        # 前序 find 先命中最浅的离屏节点，折完其后代已脱离树，天然只折顶层离屏子树
+        while (e = index_nodes(body, 0, []).find { |x| x[:depth] > 0 && offscreen?(x[:node]) })
+          fold!(e, folded)
+        end
+        merge_placeholder_runs!(body)
+      end
+
+      if over_budget?(body, dedup, format, limit)
+        strategy = "collapse_deep"
+        while over_budget?(body, dedup, format, limit)
+          cands = index_nodes(body, 0, []).select { |x| x[:depth] > 0 && x[:node]["children"].is_a?(Array) }
+          worst = cands.min_by { |x| [-x[:depth], subtree_score(x[:node])] }
+          break unless worst
+          fold!(worst, folded)
+        end
+        merge_placeholder_runs!(body)
+      end
+
+      if over_budget?(body, dedup, format, limit)
+        strategy = "skeleton"
+        while (e = index_nodes(body, 0, []).select { |x| x[:depth] >= 2 }.max_by { |x| x[:depth] })
+          fold!(e, folded)
+        end
+        merge_placeholder_runs!(body)
+      end
+
+      finish_budget(body, dedup, format, limit, folded, strategy)
+    end
+
+    def budget_comment(est, limit, n, strategy)
+      "# budget: #{est}/#{limit} tokens, folded #{n} nodes (#{strategy})"
+    end
+
+    # yaml/tree 文本前置注释行；估算两遍让注释里的数字与实际输出一致
+    def with_budget_comment(text, limit, n, strategy)
+      est = estimate_tokens("#{budget_comment(0, limit, n, strategy)}\n#{text}")
+      est = estimate_tokens("#{budget_comment(est, limit, n, strategy)}\n#{text}")
+      "#{budget_comment(est, limit, n, strategy)}\n#{text}"
+    end
+
+    # folded 清单：≤8 条逐行（含 name，方便人读）；更多时压成单行只留 id（id 齐全可反向 fetch，
+    # 逐行 × 数十条会把预算吃回去）。JSON/yaml 的 folded 数组始终完整。
+    def folded_block_tree(folded)
+      return "folded: (none)\n" if folded.empty?
+      if folded.size > 8
+        "folded: #{folded.size} nodes → #{folded.map { |f| f["id"] }.join(",")}\n"
+      else
+        "folded:\n" + folded.map { |f| "  #{[f["id"], f["name"]].compact.join("|")} depth=#{f["depth"]}\n" }.join
+      end
+    end
+
+    def finish_budget(body, dedup, format, limit, folded, strategy)
+      globals = dedup.invert.transform_values { |sig| JSON.parse(sig) }
+      n = folded.size
+      case format.to_s
+      when "json"
+        result = (globals.empty? ? {} : { "globalVars" => globals })
+                 .merge("tree" => body, "budget" => { "limit" => limit, "estimated_tokens" => 0,
+                                                      "folded_count" => n, "strategy" => strategy },
+                        "folded" => folded)
+        meta = result["budget"]
+        meta["estimated_tokens"] = estimate_tokens(JSON.pretty_generate(result))
+        meta["estimated_tokens"] = estimate_tokens(JSON.pretty_generate(result))
+        result
+      when "yaml"
+        doc = (globals.empty? ? {} : { "globalVars" => globals })
+              .merge("tree" => body, "folded" => folded)
+        with_budget_comment(to_yaml(doc), limit, n, strategy)
+      when "tree"
+        with_budget_comment(render_tree(body, dedup) + folded_block_tree(folded), limit, n, strategy)
+      else
+        raise Error, "未知 format: #{format.inspect}（可选 json / yaml / tree）"
+      end
     end
   end
 end

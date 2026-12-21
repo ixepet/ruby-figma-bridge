@@ -191,6 +191,26 @@ RSpec.describe "FigmaFetch (scripts/figma-fetch.rb)" do
   end
 
   describe "FigmaFetch.main（注入假 client）" do
+    # 预算化 fixture：离屏大子树 G（含 3 叶）+ 深层子树 D，budget=50 时必然触发折叠（同 budget_spec.rb）
+    def budget_doc
+      {
+        "id" => "0:1", "name" => "P", "type" => "CANVAS",
+        "children" => [
+          { "id" => "1:1", "name" => "T", "type" => "TEXT", "characters" => "Hi",
+            "absoluteBoundingBox" => { "x" => 0, "y" => 0, "width" => 100, "height" => 20 } },
+          { "id" => "1:2", "name" => "G", "type" => "FRAME",
+            "absoluteBoundingBox" => { "x" => -500, "y" => -500, "width" => 100, "height" => 100 },
+            "children" => [
+              { "id" => "1:3", "name" => "Ga", "type" => "RECTANGLE" },
+              { "id" => "1:4", "name" => "Gb", "type" => "RECTANGLE" },
+              { "id" => "1:5", "name" => "Gc", "type" => "RECTANGLE" }
+            ] },
+          { "id" => "1:6", "name" => "D", "type" => "FRAME",
+            "children" => [{ "id" => "1:7", "name" => "Da", "type" => "RECTANGLE" }] }
+        ]
+      }
+    end
+
     around(:each) do |ex|
       @dir = Dir.mktmpdir
       begin
@@ -233,6 +253,42 @@ RSpec.describe "FigmaFetch (scripts/figma-fetch.rb)" do
       FigmaFetch.main(fetch_args("file_key" => "K", "node_id" => "1:2", "out" => out,
                                  "output_format" => "tree"), client: FakeFetchRest.new(doc))
       expect(File.read(out)).to include("1:2|F|FRAME dir=column")
+    end
+
+    it "--budget 默认 nil，--budget=2000 解析为整数" do
+      expect(ARGS["budget"]).to be_nil
+      expect(RubyFigmaBridge::Args.parse(["--budget=2000"])["budget"]).to eq(2000)
+    end
+
+    it "--budget + json：输出 DesignFormat 预算化结构，含 budget/folded 元数据" do
+      doc = { "nodes" => { "0:1" => { "document" => budget_doc } } }
+      out = File.join(@dir, "budget.json")
+      FigmaFetch.main(fetch_args("file_key" => "K", "node_id" => "0:1", "out" => out,
+                                 "output_format" => "json", "budget" => 50),
+                      client: FakeFetchRest.new(doc))
+      parsed = JSON.parse(File.read(out))
+      expect(parsed["budget"]["limit"]).to eq(50)
+      expect(parsed["budget"]["folded_count"]).to be > 0
+      expect(parsed["folded"].map { |f| f["id"] }).to include("1:2")
+    end
+
+    it "--budget + tree：文本前置 # budget 注释行并折叠离屏子树" do
+      doc = { "nodes" => { "0:1" => { "document" => budget_doc } } }
+      out = File.join(@dir, "budget.txt")
+      FigmaFetch.main(fetch_args("file_key" => "K", "node_id" => "0:1", "out" => out,
+                                 "output_format" => "tree", "budget" => 50),
+                      client: FakeFetchRest.new(doc))
+      text = File.read(out)
+      expect(text).to start_with("# budget: ")
+      expect(text).to include("[collapsed: G 1:2, 4 nodes]")
+    end
+
+    it "不带 budget 的 json 输出仍是原始 REST 响应（不受 v0.15.0 影响）" do
+      raw = { "nodes" => [{ "id" => "1:2", "scrollBehavior" => "SCROLLS" }] }
+      out = File.join(@dir, "nodes2.json")
+      FigmaFetch.main(fetch_args("file_key" => "K", "node_id" => "1:2", "out" => out),
+                      client: FakeFetchRest.new(raw))
+      expect(JSON.parse(File.read(out))).to eq(raw)
     end
 
     it "--output_format=yaml：CSS 对齐属性名；what=meta 不受影响仍是 JSON" do

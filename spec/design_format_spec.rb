@@ -68,6 +68,15 @@ RSpec.describe RubyFigmaBridge::DesignFormat do
     end
   end
 
+  describe "预算兼容（v0.15.0，详见 spec/budget_spec.rb）" do
+    it "budget: nil 与不传 budget 输出逐字节一致" do
+      %w[json yaml tree].each do |f|
+        expect(described_class.convert(nodes_response, format: f, budget: nil))
+          .to eq(described_class.convert(nodes_response, format: f))
+      end
+    end
+  end
+
   describe "输入与错误" do
     it "接受裸 document 节点" do
       doc = nodes_response["nodes"]["1:2"]["document"]
