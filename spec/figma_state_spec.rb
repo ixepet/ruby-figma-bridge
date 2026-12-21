@@ -1,5 +1,6 @@
-# spec/figma_state_spec.rb — v0.15.0 state 命令（子进程 E2E）
-# 覆盖：未初始化引导、init、next_action 按 phase 映射、distill 三行、reset 归档、损坏引导。
+# spec/figma_state_spec.rb — v0.15.0 state 命令（子进程 E2E）+ v0.16.0 多节点会话升级
+# 覆盖：未初始化引导、init（sessions/ 新布局与 --legacy 旧单文件）、--node 选择、--all 表格/JSON、
+#       --migrate 迁移、reset 归档并清索引、next_action 按 phase 映射、distill 三行、损坏引导。
 require "spec_helper"
 require "tmpdir"
 require "open3"
@@ -33,15 +34,37 @@ RSpec.describe "figma-state 命令 (scripts/figma-state.rb)" do
   end
 
   describe "--init" do
-    it "位置参数 URL + --goal 初始化默认路径 .ruby-figma-bridge/session.json" do
+    it "位置参数 URL + --goal 初始化 sessions/ 新布局并登记索引（v0.16.0）" do
       _out, _err, code = state("--init", STATE_SPEC_URL, "--goal=还原首页")
       expect(code).to eq(0)
-      expect(File.exist?(File.join(@tmp, ".ruby-figma-bridge", "session.json"))).to be true
+      node_sp = File.join(".ruby-figma-bridge", "sessions", "KEY__1-2.json")
+      expect(File.exist?(File.join(@tmp, node_sp))).to be true
+      idx = JSON.parse(File.read(File.join(@tmp, ".ruby-figma-bridge", "sessions", "index.json")))
+      expect(idx["version"]).to eq(1)
+      expect(idx["default"]).to eq(node_sp)
+      expect(idx["sessions"].first["node_id"]).to eq("1:2")
+      expect(idx["sessions"].first["goal"]).to eq("还原首页")
       j, = state_json("--json")
       expect(j["status"]).to eq("DONE")
       expect(j["phase"]).to eq("brief")
       expect(j["goal"]).to eq("还原首页")
+      expect(j["node_id"]).to eq("1:2")
+      expect(j["evidence"].first).to include("KEY__1-2.json")
+    end
+
+    it "--legacy=true 保留旧单文件行为：写 session.json 且不动索引" do
+      _out, _err, code = state("--init", STATE_SPEC_URL, "--goal=还原首页", "--legacy=true")
+      expect(code).to eq(0)
+      expect(File.exist?(File.join(@tmp, ".ruby-figma-bridge", "session.json"))).to be true
+      expect(File.exist?(File.join(@tmp, ".ruby-figma-bridge", "sessions", "index.json"))).to be false
+      j, = state_json("--json")
       expect(j["evidence"].first).to include("session.json")
+    end
+
+    it "无 URL 的 --init 退回旧单文件路径（旧行为不变）" do
+      _out, _err, code = state("--init", "--goal=纯目标")
+      expect(code).to eq(0)
+      expect(File.exist?(File.join(@tmp, ".ruby-figma-bridge", "session.json"))).to be true
     end
 
     it "--session=PATH 覆盖位置（自动 mkdir_p）" do
@@ -166,6 +189,110 @@ RSpec.describe "figma-state 命令 (scripts/figma-state.rb)" do
       expect(j["next_action"]).to include("state --init")
       expect(code).to eq(1)
       expect(Dir.children(@tmp).grep(/session\.json\.corrupt-/).length).to eq(1)
+    end
+  end
+
+  describe "v0.16.0 --node 选择与 --all 一览" do
+    it "--init --node=3-4 用 default 会话的 file_key 新建；--node 读取既有会话" do
+      state("--init", STATE_SPEC_URL, "--goal=还原首页")
+      _out, _err, code = state("--init", "--node=3-4", "--goal=卡片微调")
+      expect(code).to eq(0)
+      expect(File.exist?(File.join(@tmp, ".ruby-figma-bridge", "sessions", "KEY__3-4.json"))).to be true
+      j, = state_json("--node=3-4", "--json")
+      expect(j["goal"]).to eq("卡片微调")
+      expect(j["node_id"]).to eq("3:4")
+      j2, = state_json("--node=1-2", "--json")
+      expect(j2["goal"]).to eq("还原首页")
+      # 既有会话重复 init → SESSION_EXISTS
+      j3, _e3, c3 = state_json("--init", "--node=3-4", "--json")
+      expect(j3["code"]).to eq("SESSION_EXISTS")
+      expect(c3).to eq(1)
+    end
+
+    it "--all 表格输出 node/goal/phase/rounds/updated 并标注 default 与 current" do
+      state("--init", STATE_SPEC_URL, "--goal=还原首页")
+      state("--init", "--node=3-4", "--goal=卡片微调")
+      out, _err, code = state("--all")
+      expect(code).to eq(0)
+      expect(out).to include("NODE")
+      expect(out).to include("1:2")
+      expect(out).to include("3:4")
+      expect(out).to include("还原首页")
+      expect(out).to include("卡片微调")
+      expect(out).to include("default")
+      expect(out).to include("current")
+    end
+
+    it "--all --json 输出数组：首条自动 default，无 --node 时 current 命中 default；空索引输出 []" do
+      _out, _err, code = state("--all", "--json")
+      expect(code).to eq(0)
+      expect(JSON.parse(_out)).to eq([])
+      state("--init", STATE_SPEC_URL, "--goal=还原首页")
+      state("--init", "--node=3-4", "--goal=卡片微调")
+      out, = state("--all", "--json")
+      rows = JSON.parse(out)
+      expect(rows).to be_an(Array)
+      expect(rows.length).to eq(2)
+      r12 = rows.find { |r| r["node_id"] == "1:2" }
+      r34 = rows.find { |r| r["node_id"] == "3:4" }
+      expect(r12["default"]).to be true
+      expect(r12["current"]).to be true
+      expect(r34["default"]).to be false
+      expect(r34["current"]).to be false
+      expect(r12["phase"]).to eq("brief")
+      expect(r12["rounds"]).to eq(0)
+    end
+  end
+
+  describe "v0.16.0 --migrate=true 迁移" do
+    it "legacy session.json 迁入 sessions/ 并登记索引，原文件归档 .migrated-<ts>；幂等" do
+      sp = File.join(@tmp, ".ruby-figma-bridge", "session.json")
+      state("--init", STATE_SPEC_URL, "--goal=还原首页", "--session=#{sp}")
+      out, _err, code = state("--migrate=true")
+      expect(code).to eq(0)
+      expect(out).to include("KEY__1-2.json")
+      expect(File.exist?(sp)).to be false
+      expect(Dir.children(File.join(@tmp, ".ruby-figma-bridge")).grep(/session\.json\.migrated-/).length).to eq(1)
+      target = File.join(@tmp, ".ruby-figma-bridge", "sessions", "KEY__1-2.json")
+      expect(File.exist?(target)).to be true
+      idx = JSON.parse(File.read(File.join(@tmp, ".ruby-figma-bridge", "sessions", "index.json")))
+      expect(idx["default"]).to eq(File.join(".ruby-figma-bridge", "sessions", "KEY__1-2.json"))
+      expect(idx["sessions"].first["goal"]).to eq("还原首页")
+      # 幂等：再跑一次报告无需迁移
+      out2, _err2, code2 = state("--migrate=true")
+      expect(code2).to eq(0)
+      expect(out2).to include("无需迁移")
+      # 迁移后 state --json 经索引命中同一会话
+      j, = state_json("--json")
+      expect(j["goal"]).to eq("还原首页")
+      expect(j["evidence"].first).to include("KEY__1-2.json")
+    end
+  end
+
+  describe "v0.16.0 --reset 清索引" do
+    it "sessions 布局会话 reset 后索引条目重登记为新状态，旧文件归档" do
+      state("--init", STATE_SPEC_URL, "--goal=还原首页")
+      state("--init", "--node=3-4", "--goal=卡片微调")
+      _out, _err, code = state("--reset=true", "--node=3-4", "--goal=卡片重做")
+      expect(code).to eq(0)
+      idx = JSON.parse(File.read(File.join(@tmp, ".ruby-figma-bridge", "sessions", "index.json")))
+      entry = idx["sessions"].find { |s| s["path"].end_with?("KEY__3-4.json") }
+      expect(entry["goal"]).to eq("卡片重做")
+      expect(entry["phase"]).to eq("brief")
+      expect(idx["sessions"].length).to eq(2)
+      archives = Dir.children(File.join(@tmp, ".ruby-figma-bridge", "sessions")).grep(/KEY__3-4\.json\.archived-/)
+      expect(archives.length).to eq(1)
+    end
+
+    it "reset 不在索引里的 legacy 路径会话时，索引不受影响" do
+      sp = File.join(@tmp, "session.json")
+      state("--init", STATE_SPEC_URL, "--goal=g", "--session=#{sp}")
+      state("--init", STATE_SPEC_URL, "--goal=还原首页")
+      _out, _err, code = state("--reset=true", "--session=#{sp}")
+      expect(code).to eq(0)
+      idx = JSON.parse(File.read(File.join(@tmp, ".ruby-figma-bridge", "sessions", "index.json")))
+      expect(idx["sessions"].length).to eq(1)
+      expect(idx["sessions"].first["goal"]).to eq("还原首页")
     end
   end
 end

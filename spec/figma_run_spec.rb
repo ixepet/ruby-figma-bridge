@@ -1,4 +1,4 @@
-# spec/figma_run_spec.rb — v0.15.0 run 命令（一轮式流水线）
+# spec/figma_run_spec.rb — v0.15.0 run 命令（一轮式流水线）+ v0.16.0 多节点会话接线
 # 注入假 diff 结果跑分支（recipe-draft ops 映射 / session 更新 / pass-fail 退出码与 next_action），
 # 另用真 fixture 图走 chunky_png 驱动子进程端到端一例。
 require "spec_helper"
@@ -193,6 +193,63 @@ RSpec.describe "figma-run 命令 (scripts/figma-run.rb)" do
                                        differ: ->(**_kw) { raise RubyFigmaBridge::DiffError, "设计图不存在" })
       expect(status[:code]).to eq("RUN_DIFF_ERROR")
       expect(code).to eq(1)
+    end
+  end
+
+  describe "v0.16.0 多节点会话接线" do
+    URL12 = "https://www.figma.com/design/KEY/F?node-id=1-2".freeze
+    URL34 = "https://www.figma.com/design/KEY/F?node-id=3-4".freeze
+
+    def make_shots
+      FileUtils.mkdir_p(File.join(@tmp, "shots"))
+      @render = File.join(@tmp, "shots", "render.png")
+      @design = File.join(@tmp, "shots", "design.png")
+      File.write(@render, "x")
+      File.write(@design, "x")
+    end
+
+    it "索引多会话时按 --url 命中正确会话，进度只记到对应节点" do
+      make_shots
+      # resolve 默认 base_dir 相对 CWD（生产语义），进程内测试 chdir 进 tmp 复现
+      Dir.chdir(@tmp) do
+        rel = ".ruby-figma-bridge"
+        s12 = RubyFigmaBridge::SessionState.init(url: URL12, goal: "还原首页",
+                                                 path: RubyFigmaBridge::SessionState.session_path(rel, "KEY", "1:2"))
+        s34 = RubyFigmaBridge::SessionState.init(url: URL34, goal: "卡片微调",
+                                                 path: RubyFigmaBridge::SessionState.session_path(rel, "KEY", "3:4"))
+        status, code = FigmaRun.pipeline(
+          { "render" => @render, "design" => @design, "url" => URL34 },
+          differ: ->(**_kw) { fake_diff(0.5) }
+        )
+        expect(code).to eq(0)
+        expect(status[:goal]).to eq("卡片微调")
+        expect(status[:session]).to end_with("KEY__3-4.json")
+        d34 = RubyFigmaBridge::SessionState.load(s34.path).data
+        expect(d34["phase"]).to eq("verify")
+        expect(d34["rounds"].map { |r| r["command"] }).to eq(["run"])
+        # 另一节点会话分毫未动
+        d12 = RubyFigmaBridge::SessionState.load(s12.path).data
+        expect(d12["phase"]).to eq("brief")
+        expect(d12["rounds"]).to eq([])
+      end
+    end
+
+    it "sessions 布局会话：rounds 目录含 <node-safe>/ 子目录且轮次递增；索引 phase 同步" do
+      make_shots
+      base = File.join(@tmp, ".ruby-figma-bridge")
+      sp34 = RubyFigmaBridge::SessionState.session_path(base, "KEY", "3:4")
+      RubyFigmaBridge::SessionState.init(url: URL34, goal: "卡片微调", path: sp34)
+      s1, = FigmaRun.pipeline({ "session" => sp34, "render" => @render, "design" => @design },
+                              differ: ->(**_kw) { fake_diff(15.0, regions: fake_regions) })
+      expect(s1[:round_dir]).to eq(File.join(base, "rounds", "3-4", "round-1"))
+      expect(File.exist?(File.join(s1[:round_dir], "recipe-draft.json"))).to be true
+      s2, = FigmaRun.pipeline({ "session" => sp34, "render" => @render, "design" => @design },
+                              differ: ->(**_kw) { fake_diff(10.0) })
+      expect(s2[:round_dir]).to eq(File.join(base, "rounds", "3-4", "round-2"))
+      # 索引条目随 save 同步 phase/rounds 语义（phase 已推进 fix）
+      idx = JSON.parse(File.read(File.join(base, "sessions", "index.json")))
+      expect(idx["sessions"].first["phase"]).to eq("fix")
+      expect(idx["sessions"].first["node_id"]).to eq("3:4")
     end
   end
 

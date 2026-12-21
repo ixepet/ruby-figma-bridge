@@ -94,14 +94,16 @@ ruby-figma-bridge doctor --json
 ### Design reproduction loop
 
 ```
-brief → implement → screenshot → diff --json → [status routing] → version
+state --init → brief --session=true → implement → run → [status routing] → write --recipe → version
 ```
 
-1. `ruby-figma-bridge brief <url> --out_dir=brief-out` — generate the brief
-2. Implement according to the brief
-3. `ruby-figma-bridge diff --design=a.png --render=b.png --json`
-4. Read `status`: `DONE` → archive; `NEEDS_FIX` → read `top_regions` and generate a recipe to fix
-5. `ruby-figma-bridge version <url> --title="v1"`
+1. `ruby-figma-bridge state --init <url> --goal="..."` — open (or auto-route into) a per-frame session
+2. `ruby-figma-bridge brief <url> --out_dir=brief-out --session=true` — generate the brief (records into session)
+3. Implement according to the brief
+4. `ruby-figma-bridge run --render=render.png` — one round: diff + region attribution + recipe draft + phase advance
+5. Read `status`: `DONE` → archive; `NEEDS_FIX` → fill `TODO:bbox` targets in the draft, `write --recipe=… --dry_run=true`, then `--confirm=true`
+6. `ruby-figma-bridge version <url> --title="v1"` (auto-records into session)
+7. Lost track? `ruby-figma-bridge state --distill=true` answers goal / status / next step; `state --all` lists all frames
 
 ### Design-editing loop (recipe mode)
 
@@ -119,7 +121,7 @@ snapshot → sync --json → [status routing] → write --recipe --dry_run → c
 | Pixel diff | `ruby-figma-bridge diff --design=a --render=b --json` | `status`, `top_regions` (per-region kind/likely_cause/suggested_recipe/details), `driver`/`fallback_used` | Fix per region text (offset dx/dy, color from→to, missing/extra) — no image reading needed; generate recipe on NEEDS_FIX |
 | Batch diff | `ruby-figma-bridge diff --actual=DIR --expected=DIR --report=r.html` | `--json_report` counts | Exit 2 on failures; `--update_baseline=true` to accept |
 | REST direct read | `ruby-figma-bridge fetch <url> --what=nodes --output_format=tree` | design data (needs `FIGMA_API_KEY` PAT) | Use when MCP is unavailable or to save remote quota |
-| Session state | `ruby-figma-bridge state --json` / `state --distill=true` | `phase`, `next_action`, `journal_memory` | Run the exact next_action command; three-line distill is the round summary |
+| Session state | `ruby-figma-bridge state --json` / `state --all` / `state --distill=true` | `phase`, `next_action`, `journal_memory`; v0.16: per-node sessions + index | Run the exact next_action; multi-frame files: `--all` overview, `--node`/URL auto-routes |
 | One-round pipeline | `ruby-figma-bridge run --render=render.png` | `status`, `top_regions`, `recipe_draft` | Fill TODO targets in the draft, then `write --recipe=… --dry_run=true`; phase auto-advances |
 | Recipe preview | `ruby-figma-bridge write <url> --recipe=f.json --dry_run=true` | `status`, `ops_preview` | Remove dry_run after confirmation |
 | Recipe write | `ruby-figma-bridge write <url> --recipe=f.json --confirm=true` | `status` | Screenshot + version |
@@ -254,14 +256,16 @@ ruby-figma-bridge doctor --json
 ### 设计还原闭环
 
 ```
-brief → 实现 → screenshot → diff --json → [status 路由] → version
+state --init → brief --session=true → 实现 → run → [status 路由] → write --recipe → version
 ```
 
-1. `ruby-figma-bridge brief <url> --out_dir=brief-out` — 生成 brief
-2. 按 brief 实现
-3. `ruby-figma-bridge diff --design=a.png --render=b.png --json`
-4. 读 `status`：`DONE` → 存档；`NEEDS_FIX` → 读 `top_regions` 生成 recipe 修复
-5. `ruby-figma-bridge version <url> --title="v1"`
+1. `ruby-figma-bridge state --init <url> --goal="..."` — 开会话（每 frame 独立；多 frame 自动路由）
+2. `ruby-figma-bridge brief <url> --out_dir=brief-out --session=true` — 生成 brief（自动入档）
+3. 按 brief 实现
+4. `ruby-figma-bridge run --render=render.png` — 一轮：diff + 区域归因 + recipe 草案 + 阶段推进
+5. 读 `status`：`DONE` → 存档；`NEEDS_FIX` → 草案补 `TODO:bbox` 节点名 → `write --recipe=… --dry_run=true` → `--confirm=true`
+6. `ruby-figma-bridge version <url> --title="v1"`（自动入档 versions_saved）
+7. 迷失方向时：`state --distill=true` 三行（目标/现状/下一步）；`state --all` 总览所有 frame
 
 ### 改图闭环（recipe 模式）
 
@@ -279,7 +283,7 @@ snapshot → sync --json → [status 路由] → write --recipe --dry_run → �
 | 像素对比 | `ruby-figma-bridge diff --design=a --render=b --json` | `status`, `top_regions`（逐区域 kind/likely_cause/suggested_recipe/details）, `driver`/`fallback_used` | 按区域文字修复（offset dx/dy、color from→to、missing/extra），无需读图；NEEDS_FIX 时生成 recipe |
 | 批量比对 | `ruby-figma-bridge diff --actual=DIR --expected=DIR --report=r.html` | `--json_report` 汇总 | 有 failed 退出码 2；`--update_baseline=true` 接受新基线 |
 | REST 直读 | `ruby-figma-bridge fetch <url> --what=nodes --output_format=tree` | 设计数据（需 `FIGMA_API_KEY` PAT） | MCP 不可用或想省远端额度时优先 |
-| 会话状态 | `ruby-figma-bridge state --json` / `state --distill=true` | `phase`、`next_action`、`journal_memory` | 直接执行 next_action 的命令串；每轮开头先跑 state |
+| 会话状态 | `ruby-figma-bridge state --json` / `state --all` / `state --distill=true` | `phase`、`next_action`、`journal_memory`；v0.16 起每节点独立会话 + 索引 | 直接执行 next_action；多 frame 文件用 `--all` 总览，`--node`/带 URL 命令自动路由 |
 | 一轮流水线 | `ruby-figma-bridge run --render=render.png` | `status`、`top_regions`、`recipe_draft` | 草案补全 TODO target 后 `write --recipe=… --dry_run=true`；阶段自动推进 |
 | Recipe 预览 | `ruby-figma-bridge write <url> --recipe=f.json --dry_run=true` | `status`, `ops_preview` | 确认后去掉 dry_run |
 | Recipe 写入 | `ruby-figma-bridge write <url> --recipe=f.json --confirm=true` | `status` | 截图 + version |

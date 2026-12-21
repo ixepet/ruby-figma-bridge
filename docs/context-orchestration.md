@@ -52,8 +52,8 @@ editor; FigmaToCode ships only an agent guide) — the vertical is open, the pat
 
 - ~~`versions_saved` auto-hook in figma-version~~ ✅ done in v0.15.1
 - ~~Extending Recipe ops so every draft op dry-runs directly~~ ✅ done in v0.15.1 (remove_node + flag_manual)
+- ~~Multi-file sessions (one session.json per node) with a top-level index~~ ✅ done in v0.16.0
 - Baseline-from-git-history for batch diff (Argos idea, local variant)
-- Multi-file sessions (one session.json per node) with a top-level index
 
 ---
 
@@ -106,5 +106,5 @@ FigmaToCode 只有 agent guide）——领域空白，而模式已被验证。
 
 - ~~figma-version 的 `versions_saved` 自动钩子~~ ✅ v0.15.1 已完成
 - ~~扩充 Recipe ops 让草案全部可直接 dry_run~~ ✅ v0.15.1 已完成（remove_node + flag_manual）
+- ~~多文件会话（每节点一个 session.json）+ 顶层索引~~ ✅ v0.16.0 已完成
 - 批量 diff 的 git 历史基线流（Argos 思路本地变体）
-- 多文件会话（每节点一个 session.json）+ 顶层索引

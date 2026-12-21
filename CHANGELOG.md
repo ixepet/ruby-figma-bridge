@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## v0.16.0 — Multi-node sessions: per-frame state with a top-level index
+
+Real design work iterates several frames in one file; the single `session.json` forced
+`--init/--reset` juggling that weak models misuse (progress recorded against the wrong frame).
+Sessions now live at `.ruby-figma-bridge/sessions/<file_key>__<node>.json` behind an
+`index.json`, with zero behavior change for legacy single-session workflows.
+
+- **`SessionState.resolve(explicit:, url:, node:, base_dir:, quiet:)`** — seven-level priority:
+  explicit path → URL (file_key+node_id exact index hit) → `--node` (1-2 ≡ 1:2, narrowed by
+  unique/default file_key) → sole session → default (fallback: newest updated_at, with a stderr
+  candidate list) → legacy `session.json` (warn suggesting `state --migrate`) → nil
+- **Index maintenance**: `save` auto-upserts (phase/goal/updated_at; first entry becomes default,
+  stale default rolls forward); corrupt `index.json` is backed up and rebuilt by scanning
+  `sessions/*.json`; `--reset` removes the entry
+- **`state` upgrades**: `--all` (table or JSON array, marks default/current), `--node` selection,
+  `--migrate` (legacy file → sessions/ layout, idempotent, archives `.migrated-<ts>`),
+  `--legacy=true` keeps the old single-file behavior; `--json` gains `node_id`/`file_key`
+- **Hooks re-routed**: `run`/`diff`/`brief`/`version` resolve via the index (run accepts `--url`);
+  `brief` refuses to write progress into a mismatched node's session (opens the right one instead);
+  `run` round dirs become `rounds/<node-safe>/round-<n>/` under the new layout (legacy unchanged)
+- **Tests**: 452 RSpec examples (+34: session_index 24, state +8, run +2); legacy session specs
+  byte-identical; E2E smoke: two nodes indexed, `--all` table, `--node=5-6` routes correctly
+
 ## v0.15.1 — Recipe closed loop: run drafts dry-run directly (remove_node + flag_manual)
 
 - **Recipe ops extended** (`remove_node`, `flag_manual`): the v0.15.0 run pipeline produced drafts
@@ -500,6 +523,28 @@ best ideas in Ruby. Full findings: `docs/node-ecosystem-borrowing.md`.
 # 中文版
 
 # CHANGELOG
+
+## v0.16.0 —— 多节点会话：每 frame 独立状态 + 顶层索引
+
+真实设计工作是一个文件里多个 frame 并行迭代，单文件 session.json 逼着模型玩
+`--init/--reset` 切换——弱模型极易把进度记到错误的 frame 上。现在会话落在
+`.ruby-figma-bridge/sessions/<file_key>__<node>.json` + `index.json` 顶层索引，
+旧单会话工作流行为零变化。
+
+- **`SessionState.resolve(explicit:, url:, node:, base_dir:, quiet:)`** 七级优先级：
+  显式路径 → URL（file_key+node_id 精确命中索引）→ `--node`（1-2 ≡ 1:2，按唯一/default file_key
+  收窄）→ 唯一会话 → default（失效退最新，stderr 列全部候选）→ legacy session.json（warn 建议
+  `state --migrate`）→ nil
+- **索引自维护**：`save` 自动 upsert（phase/goal/updated_at；首条自动成 default，default 失效顺延）；
+  `index.json` 损坏→备份后按 `sessions/*.json` 扫描重建，绝不静默丢；`--reset` 同步清条目
+- **`state` 升级**：`--all`（表格或 JSON 数组，标注 default/当前命中）、`--node` 选择、
+  `--migrate`（legacy 迁入新布局，幂等，归档 `.migrated-<ts>`）、`--legacy=true` 保留旧单文件行为；
+  `--json` 增加 `node_id`/`file_key` 字段
+- **钩子改走 resolve**：`run`/`diff`/`brief`/`version`（run 新增可选 `--url`）；`brief` 命中会话与
+  本命令 URL 节点不一致时拒绝串写、自动为正确节点开会话；新布局下 run 轮次目录按节点隔离
+  （`rounds/<node-safe>/round-<n>/`，legacy 路径不变）
+- **测试**：RSpec 452 examples（+34：session_index 24、state +8、run +2）；legacy 会话旧 spec
+  逐字节通过；E2E 冒烟：双节点入索引、`--all` 表格、`--node=5-6` 精确路由
 
 ## v0.15.1 —— Recipe 闭环：run 草案可直接 dry_run（remove_node + flag_manual）
 

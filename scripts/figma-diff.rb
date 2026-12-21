@@ -47,7 +47,7 @@ ARGS = {
   "update_baseline" => false, # 把 failed+added 的 actual 复制为 expected 基线
   "json_report" => nil,       # 机器可读汇总 JSON 路径
   "report" => nil,            # 自包含 HTML 报告路径（图片复制到同目录）
-  "session" => nil            # v0.15.0 编排钩子：session.json 位置覆盖（默认 .ruby-figma-bridge/session.json，存在即更新）
+  "session" => nil            # v0.15.0 编排钩子：会话文件位置覆盖；v0.16.0 缺省走 resolve 定位当前节点会话，存在即更新
 }
 
 def main
@@ -75,10 +75,12 @@ def main
   update_session(res, top_regions)
 end
 
-# 会话状态联动：只在 session 文件已存在时更新（零副作用原则：无 session 的旧用法不受影响）
+# 会话状态联动：只在 session 文件已存在时更新（零副作用原则：无 session 的旧用法不受影响）。
+# v0.16.0：路径走 SessionState.resolve——--session 显式最高；diff 无 url 参数，
+# 由 ④唯一会话 / ⑤default / ⑥legacy 兜底定位当前节点会话
 def update_session(res, top_regions)
-  sp = (ARGS["session"] && !ARGS["session"].to_s.empty?) ? ARGS["session"].to_s : RubyFigmaBridge::SessionState.default_path
-  return unless File.exist?(sp)
+  sp = RubyFigmaBridge::SessionState.resolve(explicit: ARGS["session"])
+  return if sp.nil? || !File.exist?(sp)
   st = RubyFigmaBridge::SessionState.load(sp)
   return unless st
   st.update_diff(res, design: ARGS["design"])

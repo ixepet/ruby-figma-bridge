@@ -23,8 +23,9 @@ module FigmaRun
     "metric" => "bandmean",   # 透传 diff
     "driver" => "auto",       # 透传 diff：auto | vips | chunky_png
     "pass_threshold" => 8,    # 验收线：mismatch 像素占比 ≤ 该 % 判 pass
-    "out_dir" => nil,         # 缺省 <session目录>/rounds/round-<n>/（diff 图与草案落这）
-    "session" => nil,         # session.json 位置覆盖
+    "out_dir" => nil,         # 缺省 rounds 目录（sessions 布局含 <node-safe>/ 子目录，legacy 为 round-<n>/）
+    "session" => nil,         # 会话文件位置覆盖（resolve ① 最高优先）
+    "url" => nil,             # v0.16.0 节点 URL：用于 resolve ② 精确命中对应会话
     "distill" => false        # 只输出三行（目标/现状/下一步）
   }
 
@@ -96,7 +97,16 @@ module FigmaRun
   # 一轮式流水线。differ 可注入（spec 用假 diff 跑分支）：->(**kw){ diff_hash }
   # 返回 [status_hash, exit_code]
   def pipeline(args, differ: nil)
-    st_sp = (args["session"] && !args["session"].to_s.empty?) ? args["session"].to_s : RubyFigmaBridge::SessionState.default_path
+    # v0.16.0 会话定位：--session 显式 > --url 精确命中索引 > 唯一会话 > default > legacy
+    st_sp = RubyFigmaBridge::SessionState.resolve(explicit: args["session"], url: args["url"])
+    if st_sp.nil?
+      return [RubyFigmaBridge::Status.blocked(
+        code: "SESSION_NOT_INITIALIZED",
+        message: "session 未初始化，先建立靶子（设计图 + 目标）再跑一轮",
+        next_action: "figma-bridge state --init \"<url>\" --goal=\"...\"（或 figma-bridge brief \"<url>\" --session=true）",
+        evidence: [RubyFigmaBridge::SessionState.default_path]
+      ), 1]
+    end
     begin
       st = RubyFigmaBridge::SessionState.load(st_sp)
     rescue RubyFigmaBridge::SessionState::CorruptSessionError => e
@@ -136,7 +146,9 @@ module FigmaRun
 
     differ ||= lambda { |**kw| RubyFigmaBridge::PixelDiff.compare(**kw) }
     round_n = st.rounds_count + 1
-    out_dir = (args["out_dir"] && !args["out_dir"].to_s.empty?) ? args["out_dir"].to_s : File.join(File.dirname(st_sp), "rounds", "round-#{round_n}")
+    # sessions 布局：rounds/<node-safe>/round-<n>/ 避免多节点轮次互踩；legacy 路径保持旧行为
+    out_dir = (args["out_dir"] && !args["out_dir"].to_s.empty?) ? args["out_dir"].to_s :
+              RubyFigmaBridge::SessionState.rounds_dir(st_sp, st.data["node_id"], round_n)
     FileUtils.mkdir_p(out_dir)
 
     begin

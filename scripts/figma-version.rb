@@ -21,10 +21,14 @@ def main
   res = figma.save_file_version(title: ARGS["title"], description: ARGS["description"])
   puts JSON.pretty_generate(res)
 
-  # 会话入档钩子（与 figma-diff 同款约定）：session 不存在零副作用，失败仅 warn
-  sp = ARGS["session"].to_s.empty? ? RubyFigmaBridge::SessionState.default_path : ARGS["session"].to_s
+  # 会话入档钩子（与 figma-diff 同款约定）：session 不存在零副作用，失败仅 warn。
+  # v0.16.0：路径走 resolve——--session 显式 > 本命令 url 精确命中对应节点会话 > 兜底
+  sp = RubyFigmaBridge::SessionState.resolve(
+    explicit: ARGS["session"].to_s.empty? ? nil : ARGS["session"].to_s,
+    url: ARGS["url"]
+  )
   begin
-    st = RubyFigmaBridge::SessionState.load(sp)
+    st = sp ? RubyFigmaBridge::SessionState.load(sp) : nil
     if st
       st.note_version("#{ARGS['title']}#{ARGS['description'].to_s.empty? ? '' : " — #{ARGS['description']}"}")
       st.record(command: "version", summary: "存档 #{ARGS['title']}", metrics: {})

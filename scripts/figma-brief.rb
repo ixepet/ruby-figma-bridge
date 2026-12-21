@@ -53,17 +53,37 @@ def main
   })
 end
 
+# v0.16.0：会话定位走 resolve（--session=PATH 显式 > 本 brief 的 url 精确命中 > 兜底）；
+# 命中的会话属于其它节点时，为本 url 在 sessions/ 布局新开一份，避免进度记到错误 frame
 def sync_session(design_path)
-  sp = RubyFigmaBridge::SessionState.default_path
-  want = ARGS["session"] == true || ARGS["session"].to_s == "true"
-  return unless want || File.exist?(sp)
-  st = RubyFigmaBridge::SessionState.load(sp)
-  st = RubyFigmaBridge::SessionState.init(url: ARGS["url"], goal: ARGS["goal"], path: sp) if st.nil?
+  sp_arg = ARGS["session"]
+  want = sp_arg == true || sp_arg.to_s == "true"
+  explicit = sp_arg.is_a?(String) && !sp_arg.empty? ? sp_arg : nil
+  sp = RubyFigmaBridge::SessionState.resolve(explicit: explicit, url: ARGS["url"])
+  return unless want || (sp && File.exist?(sp))
+  st = sp ? RubyFigmaBridge::SessionState.load(sp) : nil
+  if st && explicit.nil? && url_identity_mismatch?(st)
+    sp = RubyFigmaBridge::SessionState.new_session_path(url: ARGS["url"])
+    st = File.exist?(sp) ? RubyFigmaBridge::SessionState.load(sp) : nil
+  end
+  if st.nil?
+    init_path = explicit || RubyFigmaBridge::SessionState.new_session_path(url: ARGS["url"])
+    st = RubyFigmaBridge::SessionState.init(url: ARGS["url"], goal: ARGS["goal"], path: init_path)
+  end
   st.data["last_design_png"] = design_path if File.exist?(design_path)
   st.record(command: "brief", summary: "brief 已生成: #{ARGS["out_dir"]}/brief.json", metrics: {})
   st.set_phase("implement")
 rescue StandardError => e
   warn "figma-brief: session 更新失败（不影响 brief 输出）: #{e.message}"
+end
+
+# 已解析会话的 file_key/node_id 与本命令 URL 是否不一致（非法 URL 容忍，视为一致走兜底）
+def url_identity_mismatch?(st)
+  return false unless ARGS["url"] && !ARGS["url"].to_s.empty?
+  p = RubyFigmaBridge.parse_figma_url(ARGS["url"].to_s)
+  st.data["file_key"].to_s != p.file_key || st.data["node_id"] != p.node_id
+rescue StandardError
+  false
 end
 
 if __FILE__ == $PROGRAM_NAME || ENV["RUBY_FIGMA_BRIDGE_CLI"]
