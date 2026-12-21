@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## v0.16.2 — Review polish: offset+color attribution, --json quiet mode, platform install hints, store copy
+
+Five findings from hands-on review of v0.16.x:
+
+- **offset+color combined attribution** (`diff_classify.rb`): a block that both shifted and changed
+  color previously degraded to `unknown` (color-sensitive shift matching can't explain a move when
+  every overlapped pixel differs in hue). New second probe aligns by **luminance only**
+  (`lum_shift_score`, |ΔY| > 16), then compares mean colors in the shifted overlap →
+  `kind: "offset+color"` with `details {dx, dy, from, to, dist}` and `move+set_fill` recipe;
+  `figma-run` drafts emit both ops for such regions (validated against Recipe schema)
+- **`diff --json` quiet mode**: human summary lines (heatmap/top-regions/AA/resize) are suppressed
+  under `--json` — stdout was already pure JSON (summaries went to stderr), now JSON mode is fully
+  silent except genuine warnings (vips fallback, session update failures)
+- **Platform-aware libvips hints**: `PixelDiff.install_hint` (darwin→brew, linux→apt/dnf/pacman)
+  replaces the hardcoded `brew install vips` in doctor's vips/vipsheader rows and the chunky_png
+  driver error — consistent with the selector's multi-platform hint
+- **README**: `--user-install` note — add `~/.gem/ruby/<ver>/bin` to PATH (both languages)
+- **gemspec store copy**: summary/description rewritten as short sentences for the RubyGems page
+- **Tests**: 461 RSpec examples (+2: offset+color classify fixture, --json quiet E2E; run draft
+  offset+color dual-op case)
+
 ## v0.16.1 — Session robustness: atomic writes, index flock, structured resolution provenance
 
 Two edge cases raised in the v0.16.0 review, fixed rather than documented:
@@ -543,6 +564,26 @@ best ideas in Ruby. Full findings: `docs/node-ecosystem-borrowing.md`.
 # 中文版
 
 # CHANGELOG
+
+## v0.16.2 —— 评审修补：offset+color 组合归因、--json 静默、平台化安装提示、商店文案
+
+来自 v0.16.x 实走评审的五条发现：
+
+- **offset+color 组合归因**（`diff_classify.rb`）：色块"既位移又变色"此前退化为 `unknown`
+  （颜色敏感的位移匹配解释不了——平移对齐后每个像素色相都不同）。新增第二探针：**按亮度对齐**
+  （`lum_shift_score`，|ΔY| > 16），再在平移后的重叠区比均色 → `kind: "offset+color"`，
+  `details {dx, dy, from, to, dist}`，recipe 为 `move+set_fill`；`figma-run` 草案对该区域同时产出
+  两个 op（已通过 Recipe schema 校验断言）
+- **`diff --json` 静默模式**：人类摘要行（热力图/top 区域/AA/尺寸）在 `--json` 下不再输出——
+  stdout 本就是纯 JSON（摘要在 stderr），现在 JSON 模式彻底安静，只保留真实警告（vips 回退、
+  session 更新失败）
+- **平台化 libvips 提示**：`PixelDiff.install_hint`（darwin→brew，linux→apt/dnf/pacman）替换
+  doctor 的 vips/vipsheader 两行与 chunky_png 驱动报错里硬编码的 `brew install vips`，
+  与 selector 的多平台提示对齐
+- **README**：`--user-install` 后需把 `~/.gem/ruby/<ver>/bin` 加进 PATH 的提示（双语）
+- **gemspec 商店文案**：summary/description 拆成短句，改善 RubyGems 页面可读性
+- **测试**：RSpec 461 examples（+2：offset+color 判定 fixture、--json 静默 E2E；另 run 草案
+  offset+color 双 op 用例）
 
 ## v0.16.1 —— 会话健壮性：原子写、索引 flock、命中方式结构化透出
 

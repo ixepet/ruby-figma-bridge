@@ -67,6 +67,23 @@ module RubyFigmaBridge
         return finalize(region, "offset", offset_cause(dx, dy), "move", { dx: dx, dy: dy }, pct)
       end
 
+      # 2b) v0.16.2 offset+color 组合探针：位移+变色叠加时，颜色敏感匹配解释不了位移
+      # （平移对齐后仍有满区色差 → 过不了 40% 线），此前一路退化到 unknown。
+      # 改用亮度对齐找位移，再在平移后的重叠区比色：色差大 → offset+color（move+set_fill）；
+      # 色差小（边缘/AA 噪声导致颜色敏感版失败）→ 仍报 offset。
+      sh2 = shift_search(design_px, render_px, w, h, x0, y0, x1, y1, threshold, metric, max_shift, mode: :lum)
+      if sh2
+        dx, dy = sh2
+        col = overlap_color_stats(design_px, render_px, w, h, x0, y0, x1, y1, dx, dy)
+        if col && col[:dist] >= COLOR_DIST_MIN
+          return finalize(region, "offset+color",
+                          "#{offset_cause(dx, dy).split("，").first}且颜色不符：当前均色 #{col[:from]}，目标 #{col[:to]}（色差 #{col[:dist]}），检查定位与色值",
+                          "move+set_fill",
+                          { dx: dx, dy: dy, from: col[:from], to: col[:to], dist: col[:dist] }, pct)
+        end
+        return finalize(region, "offset", offset_cause(dx, dy), "move", { dx: dx, dy: dy }, pct)
+      end
+
       if missing_p
         # v0.15.1：像素侧推不出该创建什么节点，recipe 语义为 flag_manual（人工通道），不再是 add_node
         return finalize(region, "missing",
@@ -241,7 +258,7 @@ module RubyFigmaBridge
     #     否则奇偶位移会漏检），提前终止 = min(cutoff, 当前最优)；
     #   阶段 B 精验：仅对通过 cutoff 的候选（≤VERIFY_TOP 个）用 stride 1/2 精确评分复核。
     # score(dx,dy)：design[x,y] vs render[x+dx,y+dy] 的 mismatch 数；越界计为 mismatch（推出画布=不对齐）。
-    def shift_search(design_px, render_px, w, h, x0, y0, x1, y1, threshold, metric, max_shift)
+    def shift_search(design_px, render_px, w, h, x0, y0, x1, y1, threshold, metric, max_shift, mode: :color)
       ax0 = [x0 - max_shift, 0].max
       ay0 = [y0 - max_shift, 0].max
       ax1 = [x1 + max_shift, w].min
@@ -260,10 +277,19 @@ module RubyFigmaBridge
       end
       perceptual = metric.to_s == "perceptual"
       max_delta = 35215.0 * threshold.to_f * threshold.to_f
+      lum = mode == :lum
+      # 评分分派：:color 用既有阈值口径；:lum 用亮度对齐（忽略色相，位移+变色叠加时仍可定位）
+      score = lambda do |win, dx, dy, lim|
+        if lum
+          lum_shift_score(design_px, render_px, w, h, win, dx, dy, lim)
+        else
+          shift_score(design_px, render_px, w, h, win, dx, dy, threshold, perceptual, max_delta, lim)
+        end
+      end
 
       # 阶段 A：stride 4 全网格粗筛
       win_a = [ax0, ay0, ax1, ay1, 4]
-      s0 = shift_score(design_px, render_px, w, h, win_a, 0, 0, threshold, perceptual, max_delta, nil)
+      s0 = score.call(win_a, 0, 0, nil)
       return nil if s0 < OFFSET_MIN_BASE
       cutoff = s0 * OFFSET_GAIN
       cands = []
@@ -274,7 +300,7 @@ module RubyFigmaBridge
         while dx <= max_shift
           unless dx.zero? && dy.zero?
             lim = best_a && best_a[2] < cutoff ? best_a[2] : cutoff
-            sc = shift_score(design_px, render_px, w, h, win_a, dx, dy, threshold, perceptual, max_delta, lim)
+            sc = score.call(win_a, dx, dy, lim)
             if sc && sc < cutoff
               cands << [dx, dy, sc]
               best_a = [dx, dy, sc] if best_a.nil? || sc < best_a[2]
@@ -289,7 +315,7 @@ module RubyFigmaBridge
       # 阶段 B：候选精确复核（stride 1，窗口超 STRIDE_TRIGGER 则 stride 2）
       stride = (ax1 - ax0) * (ay1 - ay0) > STRIDE_TRIGGER ? 2 : 1
       win_b = [ax0, ay0, ax1, ay1, stride]
-      s0b = shift_score(design_px, render_px, w, h, win_b, 0, 0, threshold, perceptual, max_delta, nil)
+      s0b = score.call(win_b, 0, 0, nil)
       return nil if s0b < OFFSET_MIN_BASE
       cutoff_b = s0b * OFFSET_GAIN
       best = nil
@@ -298,7 +324,7 @@ module RubyFigmaBridge
         dx = c[0]
         dy2 = c[1]
         lim = best && best[2] < cutoff_b ? best[2] : cutoff_b
-        sc = shift_score(design_px, render_px, w, h, win_b, dx, dy2, threshold, perceptual, max_delta, lim)
+        sc = score.call(win_b, dx, dy2, lim)
         if sc && sc < cutoff_b && (best.nil? || sc < best[2])
           best = [dx, dy2, sc]
         end
@@ -310,6 +336,71 @@ module RubyFigmaBridge
     end
 
     # 返回 mismatch 计数；cutoff 非空且累计达到 cutoff 时返回 nil（提前终止）
+    # 亮度对齐评分（v0.16.2）：|Y1-Y2| > LUM_MISMATCH 记不一致——色相变化不影响对齐判定，
+    # 用于"位移+变色"叠加场景找位移量
+    LUM_MISMATCH = 16.0
+
+    def lum_shift_score(design_px, render_px, w, h, win, dx, dy, cutoff)
+      ax0, ay0, ax1, ay1, stride = win
+      acc = 0
+      y = ay0
+      while y < ay1
+        sy = y + dy
+        x = ax0
+        while x < ax1
+          sx = x + dx
+          if sx < 0 || sx >= w || sy < 0 || sy >= h
+            acc += 1
+          else
+            p1 = design_px[y * w + x]
+            p2 = render_px[sy * w + sx]
+            y1 = (p1 >> 24) & 0xFF
+            y2 = (p2 >> 24) & 0xFF
+            # 亮度用 RGB 加权和近似（判定阈值远大于权重误差）
+            l1 = 0.299 * y1 + 0.587 * ((p1 >> 16) & 0xFF) + 0.114 * ((p1 >> 8) & 0xFF)
+            l2 = 0.299 * y2 + 0.587 * ((p2 >> 16) & 0xFF) + 0.114 * ((p2 >> 8) & 0xFF)
+            acc += 1 if (l1 - l2).abs > LUM_MISMATCH
+          end
+          if cutoff && acc >= cutoff
+            return nil
+          end
+          x += stride
+        end
+        y += stride
+      end
+      acc
+    end
+
+    # 平移对齐后的重叠区均色对比（v0.16.2）：design[x,y] vs render[x+dx,y+dy]，
+    # 返回 {from: 渲染现状 hex, to: 设计目标 hex, dist: 欧氏色差}
+    def overlap_color_stats(design_px, render_px, w, h, x0, y0, x1, y1, dx, dy)
+      ds = [0.0, 0.0, 0.0]
+      rs = [0.0, 0.0, 0.0]
+      n = 0
+      stride = ((x1 - x0) * (y1 - y0) > 20_000) ? 2 : 1
+      y = y0
+      while y < y1
+        sy = y + dy
+        x = x0
+        while x < x1
+          sx = x + dx
+          if sx >= 0 && sx < w && sy >= 0 && sy < h
+            p1 = design_px[y * w + x]
+            p2 = render_px[sy * w + sx]
+            ds[0] += (p1 >> 24) & 0xFF; ds[1] += (p1 >> 16) & 0xFF; ds[2] += (p1 >> 8) & 0xFF
+            rs[0] += (p2 >> 24) & 0xFF; rs[1] += (p2 >> 16) & 0xFF; rs[2] += (p2 >> 8) & 0xFF
+            n += 1
+          end
+          x += stride
+        end
+        y += stride
+      end
+      return nil if n.zero?
+      d = ds.map { |v| v / n }
+      r = rs.map { |v| v / n }
+      { from: hex(*r), to: hex(*d), dist: Math.sqrt((d[0] - r[0])**2 + (d[1] - r[1])**2 + (d[2] - r[2])**2).round(1) }
+    end
+
     def shift_score(design_px, render_px, w, h, win, dx, dy, threshold, perceptual, max_delta, cutoff)
       ax0, ay0, ax1, ay1, stride = win
       acc = 0

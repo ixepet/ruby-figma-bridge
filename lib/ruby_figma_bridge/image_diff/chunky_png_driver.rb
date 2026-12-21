@@ -42,7 +42,7 @@ module RubyFigmaBridge
                   regions: true, crops: nil)
         unless self.class.chunky_available?
           raise RubyFigmaBridge::DiffError,
-                "chunky_png gem 未安装（gem install chunky_png），或改用 vips：brew install vips"
+                "chunky_png gem 未安装（gem install chunky_png），或改用 vips：#{RubyFigmaBridge::PixelDiff.install_hint}"
         end
         max_pixels = (max_pixels || DEFAULT_MAX_PIXELS).to_i
 
