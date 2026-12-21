@@ -117,6 +117,8 @@ snapshot → sync --json → [status routing] → write --recipe --dry_run → c
 | Generate brief | `ruby-figma-bridge brief <url> --out_dir=DIR` | `brief_v2.layout_skeleton` | Implement per the skeleton |
 | Layer organization lint | `ruby-figma-bridge lint <url> --json` | `status`, `issues` | Fix organization on NEEDS_FIX |
 | Pixel diff | `ruby-figma-bridge diff --design=a --render=b --json` | `status`, `top_regions`, `driver`/`fallback_used` | Generate recipe on NEEDS_FIX; on chunky fallback + oversized image, advise installing libvips |
+| Batch diff | `ruby-figma-bridge diff --actual=DIR --expected=DIR --report=r.html` | `--json_report` counts | Exit 2 on failures; `--update_baseline=true` to accept |
+| REST direct read | `ruby-figma-bridge fetch <url> --what=nodes --output_format=tree` | design data (needs `FIGMA_API_KEY` PAT) | Use when MCP is unavailable or to save remote quota |
 | Recipe preview | `ruby-figma-bridge write <url> --recipe=f.json --dry_run=true` | `status`, `ops_preview` | Remove dry_run after confirmation |
 | Recipe write | `ruby-figma-bridge write <url> --recipe=f.json --confirm=true` | `status` | Screenshot + version |
 | End-of-round snapshot | `ruby-figma-bridge snapshot <url>` | — | Wait for user modifications |
@@ -273,6 +275,8 @@ snapshot → sync --json → [status 路由] → write --recipe --dry_run → �
 | 生成 brief | `ruby-figma-bridge brief <url> --out_dir=DIR` | `brief_v2.layout_skeleton` | 按骨架实现 |
 | 图层体检 | `ruby-figma-bridge lint <url> --json` | `status`, `issues` | NEEDS_FIX 时修组织 |
 | 像素对比 | `ruby-figma-bridge diff --design=a --render=b --json` | `status`, `top_regions`, `driver`/`fallback_used` | NEEDS_FIX 时生成 recipe；回退 chunky 且图过大时提示安装 libvips |
+| 批量比对 | `ruby-figma-bridge diff --actual=DIR --expected=DIR --report=r.html` | `--json_report` 汇总 | 有 failed 退出码 2；`--update_baseline=true` 接受新基线 |
+| REST 直读 | `ruby-figma-bridge fetch <url> --what=nodes --output_format=tree` | 设计数据（需 `FIGMA_API_KEY` PAT） | MCP 不可用或想省远端额度时优先 |
 | Recipe 预览 | `ruby-figma-bridge write <url> --recipe=f.json --dry_run=true` | `status`, `ops_preview` | 确认后去掉 dry_run |
 | Recipe 写入 | `ruby-figma-bridge write <url> --recipe=f.json --confirm=true` | `status` | 截图 + version |
 | 轮末快照 | `ruby-figma-bridge snapshot <url>` | — | 等待用户修改 |

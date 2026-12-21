@@ -137,15 +137,18 @@ figma-bridge/
 │       ├── version.rb              # gem version number
 │       ├── cli.rb                  # ★ CLI subcommand dispatch (short name → script mapping)
 │       ├── config.rb               # ★ Multi-level config lookup (--config > ENV > ./.ruby-figma-bridge/ > ~/.config/ > legacy fallback)
-│       ├── mcp_client.rb           # MCP Streamable-HTTP client (JSON-RPC + SSE + Mcp-Session-Id + Bearer)
+│       ├── mcp_client.rb           # MCP Streamable-HTTP client (JSON-RPC + SSE + Mcp-Session-Id + Bearer; proxy-aware)
+│       ├── rest_client.rb          # ★ Figma REST API direct read (PAT via X-Figma-Token, 429 backoff, proxy, sandboxed downloads)
 │       ├── figma_url.rb            # Official URL parsing rules (fileKey/nodeId/branch/make)
 │       ├── args.rb                 # Command-line argument parsing (bare arg = url; --key=value overrides ARGS keys; values auto-parsed as JSON)
-│       ├── util.rb                 # Extract base64 from MCP responses / collect download URLs
+│       ├── util.rb                 # Extract base64 from MCP responses / collect download URLs / download_file (redirect-following, dir sandbox)
+│       ├── design_format.rb        # ★ Token-lean design-data output (json/yaml/tree; CSS-aligned keys, globalVars dedup) — borrowed from Framelink
 │       ├── fidelity.rb             # ★ Fidelity rule checklist FIDELITY_CHECKLIST (official skill + Codex workflow + distilled from v1-v4 hands-on practice)
 │       ├── layer_lint.rb           # ★ Layer organization lint engine (rules R1-R8; executable form of docs/layer-organization.md)
 │       ├── session_diff.rb         # ★ Session snapshot diff engine (detects human modifications; core of figma-sync)
 │       ├── pixel_diff.rb           # ★ Pixel-diff compatibility facade (dual drivers: auto/vips/chunky_png)
-│       ├── image_diff/             # ★ Diff drivers: driver/selector/vips_driver/chunky_png_driver
+│       ├── batch_diff.rb           # ★ Directory-level batch comparison + HTML/JSON reports + baseline update (reg-cli style)
+│       ├── image_diff/             # ★ Diff drivers: driver/selector/vips_driver/chunky_png_driver (perceptual YIQ + AA detection in chunky_png)
 │       ├── brief.rb                # Brief generation logic
 │       ├── js_kit.rb               # ★ Figma Plugin API JS toolkit (injected for write operations)
 │       └── figma.rb                # High-level client: auto session + 60 tool methods + TOML config + connection error hints
@@ -154,7 +157,8 @@ figma-bridge/
 │   ├── figma-inspect.rb            # Node structure tree, drill down into child nodes
 │   ├── figma-design-to-code.rb     # ★ Main flow: skillNames + sparse re-fetch + design_context + tokens + code_connect + screenshot → brief (incl. checklist)
 │   ├── figma-tokens.rb             # Export design tokens (flat table, convertible to tokens.css/json)
-│   ├── figma-assets.rb             # Download node assets (exported images / raw bitmaps / SVGs), generate curl commands to save them locally
+│   ├── figma-assets.rb             # Download node assets (exported images / raw bitmaps / SVGs), generate curl commands or --download=true to save locally
+│   ├── figma-fetch.rb              # ★ REST direct read with a PAT (nodes/meta/styles/components/variables/images; --output_format=json|yaml|tree; no MCP quota)
 │   ├── figma-screenshot.rb         # High-res screenshot (base64 → local PNG), for post-implementation visual comparison
 │   ├── figma-comments.rb           # Fetch comments / filter by node / mark as resolved
 │   ├── figma-code-connect.rb       # Code Connect: existing mappings / suggestions / save (mirrors figma-code-connect)
@@ -169,7 +173,7 @@ figma-bridge/
 │   ├── figma-shaders.rb            # Shader library management (fill/effect)
 │   ├── figma-plugins.rb            # Generative plugin library management
 │   ├── figma-skill.rb              # Create a personal Custom Skill (preview first, confirm with --yes)
-│   ├── figma-diff.rb               # ★ Pixel diff: design screenshot vs render screenshot → heatmap + mismatch ratio (--driver)
+│   ├── figma-diff.rb               # ★ Pixel diff: single pair or batch dirs (--metric=bandmean|perceptual, --diff_style=heatmap|annotated, --report/--json_report/--update_baseline)
 │   ├── figma-verify.rb             # ★ Fidelity acceptance pipeline: multi-breakpoint screenshots + per-breakpoint diff + markdown acceptance report
 │   ├── figma-lint.rb               # ★ Layer organization lint: rules R1-R8 check the structure tree, markdown report, exit code 1 on error (CI gate)
 │   ├── figma-snapshot.rb           # ★ End-of-round snapshot: metadata + timestamp + git commit → docs/snapshots/
@@ -303,8 +307,8 @@ The standard SOP lives in `docs/sop.md` (v0.5: pre-work sampling gate + layer or
 
 **3. Tests** (two suites in parallel):
 ```bash
-./run_tests.sh    # minitest suite (system Ruby 2.6.10): 10 files, 103 runs, all green
-./run_specs.sh    # RSpec suite (rbenv Ruby 4.0.9): 7 spec files, 105 examples, all green
+./run_tests.sh    # minitest suite (system Ruby 2.6.10): 10 files, 279 assertions, all green
+./run_specs.sh    # RSpec suite (rbenv Ruby 4.0.9): 17 spec files, 308 examples, all green
 ```
 - **minitest** (`test/`): runs on the system Ruby 2.6.10, covering config, pixel diff, script integrity, MCP end-to-end flows, etc.
 - **RSpec** (`spec/`): runs on rbenv Ruby 4.0.9 (RSpec 3.13), covering args/figma_url/layer_lint/session_diff/mcp_client/pixel_diff/config plus the image_diff driver suites (selector / vips / chunky_png / consistency); vips-only examples skip when vips is unavailable, chunky examples skip when the gem is missing
@@ -314,6 +318,26 @@ The standard SOP lives in `docs/sop.md` (v0.5: pre-work sampling gate + layer or
 - `SESSION_TOOLS` in `lib/figma_bridge/figma.rb` is a hard-coded list — when Figma MCP adds new file-scoped tools it must be updated in sync, otherwise those calls will not carry the sessionId automatically;
 - `figma-write` has a write-confirmation gate: it only executes with an explicit `--confirm=true` (v0.6 safety model), signifying the user has confirmed this write;
 - The protocol version in `lib/figma_bridge/mcp_client.rb` defaults to `2025-06-18` and can be overridden with the `MCP_PROTOCOL_VERSION` environment variable; SSE responses are currently handled as a single JSON-RPC response (see the code comments).
+
+**2.8 v0.13.0 — capabilities borrowed from the Node ecosystem** (research-driven: Framelink / pixelmatch / reg-cli / FigmaToCode):
+```bash
+# REST direct read — a PAT is enough; no OAuth, no desktop app, no MCP quota consumed
+./bin/ruby-figma-bridge fetch "...?node-id=1-2" --what=nodes --output_format=tree   # token-lean (globalVars dedup)
+./bin/ruby-figma-bridge fetch "<url>" --what=images --download=true --out_dir=src/assets --scale=2
+FIGMA_API_KEY=figd_xxx ruby-figma-bridge fetch --file_key=K --what=meta --depth=2   # file-level queries
+
+# Diff upgrades (chunky_png driver; vips keeps the bandmean baseline)
+./bin/ruby-figma-bridge diff --design=a.png --render=b.png --metric=perceptual \
+    --diff_style=annotated --out=diff.png          # YIQ perceptual + anti-alias ignoring + red/yellow add-vs-remove
+./bin/ruby-figma-bridge diff --actual=shots --expected=baselines --diff_dir=diffs \
+    --threshold_rate=0.1 --report=report.html --json_report=reg.json   # batch mode + HTML report (exit 2 on failures)
+./bin/ruby-figma-bridge diff --actual=shots --expected=baselines --update_baseline=true  # accept new baselines
+
+# Assets: download straight to disk instead of emitting curl commands
+./bin/ruby-figma-bridge brief "<url>" --responsive=true    # groups "Catalog @ 360 / @ 768" responsive frame variants
+```
+Config additions: `[mcp_servers.figma] proxy = "env" | "none" | "<url>"` (HTTP_PROXY/HTTPS_PROXY/NO_PROXY respected by default);
+`[figma] api_key_env` / `api_key` for the REST channel.
 
 ## 5. The Full Landscape of Figma's Open Capabilities and How to Exploit Them (added in v0.2)
 
@@ -475,15 +499,18 @@ figma-bridge/
 │       ├── version.rb              # gem 版本号
 │       ├── cli.rb                  # ★ CLI 子命令分发（短名→脚本映射）
 │       ├── config.rb               # ★ 多级配置查找（--config > ENV > ./.ruby-figma-bridge/ > ~/.config/ > 旧版兼容）
-│       ├── mcp_client.rb           # MCP Streamable-HTTP 客户端（JSON-RPC + SSE + Mcp-Session-Id + Bearer）
+│       ├── mcp_client.rb           # MCP Streamable-HTTP 客户端（JSON-RPC + SSE + Mcp-Session-Id + Bearer；支持代理）
+│       ├── rest_client.rb          # ★ Figma REST 直读（PAT 走 X-Figma-Token，429 退避、代理、下载沙箱）
 │       ├── figma_url.rb            # 官方 URL 解析规则（fileKey/nodeId/branch/make）
 │       ├── args.rb                 # 命令行参数解析（裸参=url，--key=value 覆盖 ARGS，值自动 JSON 解析）
-│       ├── util.rb                 # 从 MCP 返回捞 base64 / 收集下载 URL
+│       ├── util.rb                 # 从 MCP 返回捞 base64 / 收集下载 URL / download_file（跟随重定向+目录沙箱）
+│       ├── design_format.rb        # ★ 省 token 设计数据输出（json/yaml/tree；CSS 对齐属性名 + globalVars 去重，借鉴 Framelink）
 │       ├── fidelity.rb             # ★还原度规则清单 FIDELITY_CHECKLIST（官方 skill + Codex 工作流 + v1-v4 实战蒸馏）
 │       ├── layer_lint.rb           # ★图层组织体检引擎（R1-R8 规则，docs/layer-organization.md 的可执行化）
 │       ├── session_diff.rb         # ★会话快照差异引擎（人类修改检测，figma-sync 的核心）
 │       ├── pixel_diff.rb           # ★像素 diff 兼容门面（双驱动 auto/vips/chunky_png）
-│       ├── image_diff/             # ★diff 驱动：driver/selector/vips_driver/chunky_png_driver
+│       ├── batch_diff.rb           # ★目录级批量比对 + HTML/JSON 报告 + 基线更新（借鉴 reg-cli）
+│       ├── image_diff/             # ★diff 驱动：driver/selector/vips_driver/chunky_png_driver（chunky_png 含 perceptual YIQ + 抗锯齿忽略）
 │       ├── brief.rb                # brief 生成逻辑
 │       ├── js_kit.rb               # ★Figma Plugin API JS 工具包（写操作注入）
 │       └── figma.rb                # 高层 client：自动 session + 60 个工具方法 + TOML 配置 + 连接错误提示
@@ -492,7 +519,8 @@ figma-bridge/
 │   ├── figma-inspect.rb            # 节点结构树，钻取子节点
 │   ├── figma-design-to-code.rb     # ★主流程：skillNames+sparse补拉+design_context+tokens+code_connect+screenshot → brief（含 checklist）
 │   ├── figma-tokens.rb             # 导出设计 token（扁平表，可转 tokens.css/json）
-│   ├── figma-assets.rb             # 下载节点资产（导出图/原始位图/SVG），生成 curl 落地命令
+│   ├── figma-assets.rb             # 下载节点资产（导出图/原始位图/SVG），生成 curl 命令或 --download=true 直接落盘
+│   ├── figma-fetch.rb              # ★REST 直读（PAT 即可）：nodes/meta/styles/components/variables/images；--output_format=json|yaml|tree；不占 MCP 额度
 │   ├── figma-screenshot.rb         # 高清截图（base64→本地 PNG），用于实现后视觉对比
 │   ├── figma-comments.rb           # 评论拉取/按节点过滤/标记解决
 │   ├── figma-code-connect.rb       # Code Connect：已有映射/建议/保存（对应 figma-code-connect）
@@ -507,7 +535,7 @@ figma-bridge/
 │   ├── figma-shaders.rb            # Shader 库管理（fill/effect）
 │   ├── figma-plugins.rb            # 生成式插件库管理
 │   ├── figma-skill.rb              # 创建个人 Custom Skill（先预览，--yes 确认）
-│   ├── figma-diff.rb               # ★像素 diff：设计截图 vs 渲染截图 → 热力图 + 不一致占比（--driver）
+│   ├── figma-diff.rb               # ★像素 diff：单对或目录批量（--metric=bandmean|perceptual、--diff_style=heatmap|annotated、--report/--json_report/--update_baseline）
 │   ├── figma-verify.rb             # ★还原度验收流水线：多断点截图 + 逐个 diff + markdown 验收报告
 │   ├── figma-lint.rb               # ★图层组织体检：R1-R8 规则检查结构树，markdown 报告，error 时退出码 1（CI 门禁）
 │   ├── figma-snapshot.rb           # ★轮末快照：metadata + 时间戳 + git commit → docs/snapshots/
@@ -636,8 +664,8 @@ ruby bin/figma figma-doctor --ping=true
 
 **3. 测试**（双套件并行）：
 ```bash
-./run_tests.sh    # minitest 套件（系统 Ruby 2.6.10）：10 个文件，103 runs 全绿
-./run_specs.sh    # RSpec 套件（rbenv Ruby 4.0.9）：7 个 spec 文件，105 examples 全绿
+./run_tests.sh    # minitest 套件（系统 Ruby 2.6.10）：10 个文件，279 断言全绿
+./run_specs.sh    # RSpec 套件（rbenv Ruby 4.0.9）：17 个 spec 文件，308 examples 全绿
 ```
 - **minitest**（`test/`）：在系统 Ruby 2.6.10 上运行，覆盖配置、像素 diff、脚本完整性、MCP 端到端等
 - **RSpec**（`spec/`）：在 rbenv Ruby 4.0.9 上运行（RSpec 3.13），覆盖 args/figma_url/layer_lint/session_diff/mcp_client/pixel_diff/config 与 image_diff 驱动套件（selector/vips/chunky/一致性）；无 vips 时 vips 用例自动 skip，无 chunky_png gem 时 chunky 用例自动 skip
@@ -647,6 +675,27 @@ ruby bin/figma figma-doctor --ping=true
 - `lib/figma_bridge/figma.rb` 的 `SESSION_TOOLS` 是硬编码列表——Figma MCP 新增文件类工具时需同步更新，否则调用不会自动携带 sessionId；
 - `figma-write` 有写操作确认门禁：必须显式 `--confirm=true` 才执行（v0.6 安全模型），代表用户已确认本次写操作；
 - `lib/figma_bridge/mcp_client.rb` 的协议版本默认 `2025-06-18`，可用环境变量 `MCP_PROTOCOL_VERSION` 覆盖；SSE 响应当前按«单个 JSON-RPC 响应»处理（见代码注释）。
+
+**2.8 v0.13.0 —— 借鉴 Node 生态的新能力**（调研来源：Framelink / pixelmatch / reg-cli / FigmaToCode）：
+```bash
+# REST 直读：PAT 即可，无需 OAuth、无需开桌面端、不占 MCP 额度
+./bin/ruby-figma-bridge fetch "...?node-id=1-2" --what=nodes --output_format=tree   # 省 token（globalVars 去重+位置编码）
+./bin/ruby-figma-bridge fetch "<url>" --what=images --download=true --out_dir=src/assets --scale=2
+FIGMA_API_KEY=figd_xxx ruby-figma-bridge fetch --file_key=K --what=meta --depth=2   # 文件级查询
+
+# diff 升级（chunky_png 驱动；vips 保持 bandmean 基线不变）
+./bin/ruby-figma-bridge diff --design=a.png --render=b.png --metric=perceptual \
+    --diff_style=annotated --out=diff.png          # YIQ 感知色差 + 抗锯齿忽略 + 红/黄区分「多了/少了」
+./bin/ruby-figma-bridge diff --actual=shots --expected=baselines --diff_dir=diffs \
+    --threshold_rate=0.1 --report=report.html --json_report=reg.json   # 目录批量 + HTML 报告（有 failed 退出码 2）
+./bin/ruby-figma-bridge diff --actual=shots --expected=baselines --update_baseline=true  # 接受新基线
+
+# 资产直接落盘（不再只生成 curl 命令）
+./bin/ruby-figma-bridge assets "<url>" --download=true --out_dir=src/assets
+./bin/ruby-figma-bridge brief "<url>" --responsive=true    # 识别 "Catalog @ 360 / @ 768" 响应式 frame 约定并归组
+```
+配置新增：`[mcp_servers.figma] proxy = "env" | "none" | "<url>"`（默认尊重 HTTP_PROXY/HTTPS_PROXY/NO_PROXY）；
+REST 通道用 `[figma] api_key_env` / `api_key`。
 
 ## 五、Figma 开放能力全景与"巧妙利用"（v0.2 新增）
 
