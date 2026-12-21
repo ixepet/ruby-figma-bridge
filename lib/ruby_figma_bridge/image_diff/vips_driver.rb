@@ -109,7 +109,13 @@ module RubyFigmaBridge
         self.class.normalize_rgb(src, dst)
       end
 
-      def compare(design:, render:, out: "diff.png", threshold: 8, max_pixels: nil)
+      def compare(design:, render:, out: "diff.png", threshold: 8, max_pixels: nil,
+                  metric: "bandmean", include_aa: false, diff_style: "heatmap", diff_mask: false)
+        # vips 驱动保持基线原样：感知度量/标注图仅 chunky_png 支持，显式报错不静默降级
+        if metric.to_s == "perceptual" || diff_style.to_s == "annotated" || diff_mask
+          raise RubyFigmaBridge::DiffError,
+                "metric=perceptual / diff_style=annotated / diff_mask 仅 chunky_png 驱动支持，请改用 --driver=chunky_png"
+        end
         dd = self.class.dims(design)
         rd = self.class.dims(render)
         Dir.mktmpdir do |tmp|
@@ -185,6 +191,9 @@ module RubyFigmaBridge
             diff_image: out,
             driver: "vips",
             fallback_used: false,
+            metric: "bandmean",
+            aa_pixels_ignored: 0,
+            diff_style: "heatmap",
             resize: {
               needed: needed,
               method: needed ? "vips_lanczos3" : nil,

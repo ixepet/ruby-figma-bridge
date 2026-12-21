@@ -2,6 +2,8 @@
 # 像素级 diff 的兼容门面：v0.12.4 起底层为双驱动架构（image_diff/）。
 #   - 有 vips 用 vips；没有则自动落到 chunky_png（纯 Ruby），输出字段/阈值语义/退出码一致
 #   - --driver=auto|vips|chunky_png；显式 vips 而 vips 缺失时报错不降级
+# v0.13.0：chunky_png 驱动新增 metric=perceptual（pixelmatch 语义：YIQ 感知色差、
+#   抗锯齿忽略、annotated 标注图）；vips 收到这些选项时显式报错，bandmean 基线不变。
 # 旧调用方（figma-diff / figma-verify / doctor / 测试）签名不变。
 
 require_relative "image_diff/driver"
@@ -16,17 +18,41 @@ module RubyFigmaBridge
     module_function
 
     # 比较两张图。design: 设计截图路径; render: 渲染截图路径; out: 热力图输出路径;
-    # threshold: 判定差异的灰度阈值(0-255，严格大于才计入); driver: auto|vips|chunky_png;
-    # max_pixels: chunky_png 大图护栏（默认 4_000_000，vips 驱动忽略）。
-    # 返回 Hash：旧字段全部保留，新增 driver / fallback_used / effective_samples / resize。
-    def compare(design:, render:, out: "diff.png", threshold: 8, driver: "auto", max_pixels: nil)
+    # threshold: 判定差异的阈值——bandmean 为 0-255 灰度带均值（默认 8，严格大于才计入），
+    #            perceptual 为 pixelmatch 的 0-1（默认 0.1）; driver: auto|vips|chunky_png;
+    # max_pixels: chunky_png 大图护栏（默认 4_000_000，vips 驱动忽略）;
+    # metric: bandmean|perceptual; include_aa: perceptual 下是否计入抗锯齿像素（默认忽略）;
+    # diff_style: heatmap|annotated（annotated 仅 perceptual）; diff_mask: annotated 背景透明（仅 annotated）。
+    # 返回 Hash：旧字段全部保留，新增 driver / fallback_used / effective_samples / resize /
+    # metric / aa_pixels_ignored / diff_style。
+    def compare(design:, render:, out: "diff.png", threshold: nil, driver: "auto", max_pixels: nil,
+                metric: "bandmean", include_aa: false, diff_style: "heatmap", diff_mask: false)
       raise DiffError, "设计图不存在: #{design}" unless File.exist?(design)
       raise DiffError, "渲染图不存在: #{render}" unless File.exist?(render)
-      threshold = threshold.to_i
-      raise DiffError, "threshold 必须为非负整数: #{threshold}" if threshold.negative?
+
+      metric = metric.to_s
+      diff_style = diff_style.to_s
+      unless ImageDiff::METRICS.include?(metric)
+        raise DiffError, "未知的 metric: #{metric}（可选 bandmean / perceptual）"
+      end
+      unless ImageDiff::DIFF_STYLES.include?(diff_style)
+        raise DiffError, "未知的 diff_style: #{diff_style}（可选 heatmap / annotated）"
+      end
+      raise DiffError, "diff_style=annotated 仅支持 metric=perceptual" if diff_style == "annotated" && metric != "perceptual"
+      raise DiffError, "diff_mask 仅支持 metric=perceptual + diff_style=annotated" if diff_mask && diff_style != "annotated"
+
+      if metric == "perceptual"
+        threshold = threshold.nil? ? 0.1 : threshold.to_f
+        raise DiffError, "perceptual 的 threshold 必须在 0-1 之间: #{threshold}" if threshold.negative? || threshold > 1.0
+      else
+        threshold = threshold.nil? ? 8 : threshold.to_i
+        raise DiffError, "threshold 必须为非负整数: #{threshold}" if threshold.negative?
+      end
 
       drv, fallback = ImageDiff::Selector.resolve(driver: driver)
-      result = drv.compare(design: design, render: render, out: out, threshold: threshold, max_pixels: max_pixels)
+      result = drv.compare(design: design, render: render, out: out, threshold: threshold,
+                           max_pixels: max_pixels, metric: metric, include_aa: !!include_aa,
+                           diff_style: diff_style, diff_mask: !!diff_mask)
       result.fallback_used = fallback
       result.to_h_compat
     end

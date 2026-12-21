@@ -4,6 +4,8 @@
 #   - 灰度 → R=G=B 精确复制（无 gamma）；chunky_png 读入时天然满足
 #   - RGBA → 黑底合成 out = rgb * a / 255（整除截断，与 vips flatten 实测差 ≤1）
 #   - 不一致判定为严格大于 threshold（bandmean 恰等于阈值不计入）
+# v0.13.0 新增 metric="perceptual"（pixelmatch 语义：YIQ 感知色差 + 抗锯齿忽略 +
+# annotated 标注图），bandmean 路径逐字节语义保持不变。
 # chunky_png 延迟 require：vips 路径完全不加载。
 
 module RubyFigmaBridge
@@ -29,7 +31,8 @@ module RubyFigmaBridge
         self.class.chunky_available?
       end
 
-      def compare(design:, render:, out: "diff.png", threshold: 8, max_pixels: nil)
+      def compare(design:, render:, out: "diff.png", threshold: 8, max_pixels: nil,
+                  metric: "bandmean", include_aa: false, diff_style: "heatmap", diff_mask: false)
         unless self.class.chunky_available?
           raise RubyFigmaBridge::DiffError,
                 "chunky_png gem 未安装（gem install chunky_png），或改用 vips：brew install vips"
@@ -53,6 +56,11 @@ module RubyFigmaBridge
           new_h = (rd[:height] * scale).round
           render_img = render_img.resample_bilinear(dd[:width], new_h)
           render_img = fit_canvas(render_img, dd[:width], dd[:height])
+        end
+
+        if metric == "perceptual"
+          return compare_perceptual(design_img, render_img, dd, rd, out, threshold,
+                                    include_aa, diff_style, diff_mask, needed)
         end
 
         dpx = design_img.pixels
@@ -102,6 +110,9 @@ module RubyFigmaBridge
           diff_image: out,
           driver: "chunky_png",
           fallback_used: false,
+          metric: "bandmean",
+          aa_pixels_ignored: 0,
+          diff_style: "heatmap",
           resize: {
             needed: needed,
             method: needed ? "chunky_bilinear" : nil,
@@ -109,6 +120,225 @@ module RubyFigmaBridge
             design: { width: dd[:width], height: dd[:height] }
           }
         )
+      end
+
+      # ---- perceptual（pixelmatch 语义）----
+      # 算法移植自 mapbox/pixelmatch v7（MIT, https://github.com/mapbox/pixelmatch），
+      # YIQ 色差与抗锯齿判定（"Anti-aliased Pixel and Intensity Slope Detector",
+      # V. Vysniauskas 2009）逐函数对齐；画布已经 to_rgb_canvas 拍平为不透明，
+      # pixelmatch 中的 alpha 混合分支不会出现，故省略。
+      # threshold 语义为 pixelmatch 的 0-1，内部 maxDelta = 35215 * threshold²。
+      # mean/max 仍报告 bandmean（|dr|+|dg|+|db|/3）统计，保持与 vips 基线口径可比。
+      def compare_perceptual(design_img, render_img, dd, rd, out, threshold,
+                             include_aa, diff_style, diff_mask, needed)
+        w = dd[:width]
+        h = dd[:height]
+        dpx = design_img.pixels
+        rpx = render_img.pixels
+        count = dpx.size
+        max_delta = 35215.0 * threshold.to_f * threshold.to_f
+
+        mismatch = 0
+        aa_ignored = 0
+        sum = 0.0
+        max = 0.0
+
+        # 输出缓冲：heatmap 为灰度热力图；annotated 为 pixelmatch 风格标注图
+        heat = out && diff_style == "heatmap" ? Array.new(count) : nil
+        ann = out && diff_style == "annotated" ? Array.new(count, diff_mask ? 0x00000000 : 0xFFFFFFFF) : nil
+
+        i = 0
+        while i < count
+          p1 = dpx[i]
+          p2 = rpx[i]
+          # ChunkyPNG 复合色为 0xRRGGBBAA（红在最高位）
+          dr = ((p1 >> 24) & 0xFF) - ((p2 >> 24) & 0xFF)
+          dg = ((p1 >> 16) & 0xFF) - ((p2 >> 16) & 0xFF)
+          db = ((p1 >> 8) & 0xFF) - ((p2 >> 8) & 0xFF)
+          adr = dr.negative? ? -dr : dr
+          adg = dg.negative? ? -dg : dg
+          adb = db.negative? ? -db : db
+          band = (adr + adg + adb) / 3.0 # bandmean 统计口径（与 vips 基线一致）
+          sum += band
+          max = band if band > max
+
+          delta = p1 == p2 ? 0.0 : color_delta(p1, p2, false)
+          if delta.abs > max_delta
+            x = i % w
+            y = i / w
+            # 超阈值：先判断是否抗锯齿像素，默认忽略不计
+            if !include_aa && (antialiased?(dpx, x, y, w, h, rpx) || antialiased?(rpx, x, y, w, h, dpx))
+              aa_ignored += 1
+              ann[i] = AA_COLOR if ann && !diff_mask # AA 像素画黄色（mask 模式不画）
+            else
+              mismatch += 1
+              if ann
+                # delta 符号编码明暗方向（pixelmatch）：负值=渲染图更暗（dark-on-light）→ 备选色
+                ann[i] = delta < 0 ? DIFF_COLOR_ALT : DIFF_COLOR
+              end
+            end
+          elsif ann && !diff_mask
+            # 相似像素：原图按 alpha=0.1 淡显为灰底（pixelmatch drawGrayPixel）
+            ann[i] = gray_blend(p1)
+          end
+          if heat
+            # 感知强度开方后映射 0-255（delta 是平方量纲，开方更接近线性视觉强度）
+            v = (Math.sqrt(delta.abs) / SQRT_MAX_DELTA * 255.0).round
+            v = 255 if v > 255
+            heat[i] = (v << 24) | (v << 16) | (v << 8) | 0xFF
+          end
+          i += 1
+        end
+
+        mismatch_pct = mismatch.zero? ? 0.0 : mismatch.to_f / count * 100.0
+        if out
+          img = ChunkyPNG::Image.new(w, h)
+          img.pixels.replace(heat || ann)
+          img.save(out)
+        end
+
+        Result.new(
+          mismatch_pct: mismatch_pct.round(3),
+          mismatch_pixels: mismatch,
+          mean: (sum / count).round(3),
+          max: max.round(1),
+          threshold: threshold.to_f,
+          design_size: { width: w, height: h },
+          render_size: { width: rd[:width], height: rd[:height] },
+          effective_samples: count,
+          diff_image: out,
+          driver: "chunky_png",
+          fallback_used: false,
+          metric: "perceptual",
+          aa_pixels_ignored: aa_ignored,
+          diff_style: diff_style,
+          resize: {
+            needed: needed,
+            method: needed ? "chunky_bilinear" : nil,
+            render_original: { width: rd[:width], height: rd[:height] },
+            design: { width: w, height: h }
+          }
+        )
+      end
+
+      DIFF_COLOR = 0xFF0000FF      # pixelmatch diffColor：差异像素红色（0xRRGGBBAA）
+      DIFF_COLOR_ALT = 0xFFFF00FF  # pixelmatch diffColorAlt：dark-on-light 黄色
+      AA_COLOR = 0xFFFF00FF        # pixelmatch aaColor：抗锯齿像素黄色
+      GRAY_ALPHA = 0.1             # pixelmatch alpha：未变像素淡显不透明度
+      SQRT_MAX_DELTA = Math.sqrt(35215.0)
+
+      # YIQ 感知色差（pixelmatch colorDelta，MIT 出处见上）。
+      # 返回带符号平方距离：y>0（img1 更亮）时取负，与 pixelmatch 一致。
+      # 系数与 pixelmatch v5 相同：y/i/q 三通道加权和。
+      def color_delta(p1, p2, y_only)
+        r1 = (p1 >> 24) & 0xFF
+        g1 = (p1 >> 16) & 0xFF
+        b1 = (p1 >> 8) & 0xFF
+        dr = r1 - ((p2 >> 24) & 0xFF)
+        dg = g1 - ((p2 >> 16) & 0xFF)
+        db = b1 - ((p2 >> 8) & 0xFF)
+        return 0.0 if dr.zero? && dg.zero? && db.zero?
+
+        y = dr * 0.29889531 + dg * 0.58662247 + db * 0.11448223
+        return y if y_only # 仅亮度差（抗锯齿判定用）
+
+        i = dr * 0.59597799 - dg * 0.27417610 - db * 0.32180189
+        q = dr * 0.30942199 - dg * 0.522549 + db * 0.21312
+        delta = 0.5053 * y * y + 0.299 * i * i + 0.1957 * q * q
+        y > 0 ? -delta : delta
+      end
+
+      # 抗锯齿判定（pixelmatch antialiased，MIT 出处见上）：
+      # 3×3 邻域内同色像素（含边缘补偿）>2 → 不是 AA；
+      # 否则需同时存在更暗与更亮邻居，且最暗或最亮邻居在两图中都有 3+ 同色兄弟。
+      def antialiased?(px, x1, y1, w, h, other)
+        x0 = x1 - 1
+        x0 = 0 if x0 < 0
+        y0 = y1 - 1
+        y0 = 0 if y0 < 0
+        x2 = x1 + 1
+        x2 = w - 1 if x2 > w - 1
+        y2 = y1 + 1
+        y2 = h - 1 if y2 > h - 1
+        pos = y1 * w + x1
+        center = px[pos]
+        zeroes = (x1 == x0 || x1 == x2 || y1 == y0 || y1 == y2) ? 1 : 0
+        min = 0.0
+        max = 0.0
+        min_x = 0
+        min_y = 0
+        max_x = 0
+        max_y = 0
+
+        x = x0
+        while x <= x2
+          y = y0
+          while y <= y2
+            unless x == x1 && y == y1
+              delta = color_delta(center, px[y * w + x], true)
+              if delta.zero?
+                zeroes += 1
+                return false if zeroes > 2 # 同色兄弟过多，肯定不是 AA
+              elsif delta < min
+                min = delta
+                min_x = x
+                min_y = y
+              elsif delta > max
+                max = delta
+                max_x = x
+                max_y = y
+              end
+            end
+            y += 1
+          end
+          x += 1
+        end
+
+        # 没有"既更暗又有更亮"的邻居 → 不是强度斜坡，不是 AA
+        return false if min.zero? || max.zero?
+
+        (has_many_siblings?(px, min_x, min_y, w, h) && has_many_siblings?(other, min_x, min_y, w, h)) ||
+          (has_many_siblings?(px, max_x, max_y, w, h) && has_many_siblings?(other, max_x, max_y, w, h))
+      end
+
+      # 该像素是否有 3+ 个同色邻居（pixelmatch hasManySiblings，MIT 出处见上）
+      def has_many_siblings?(px, x1, y1, w, h)
+        x0 = x1 - 1
+        x0 = 0 if x0 < 0
+        y0 = y1 - 1
+        y0 = 0 if y0 < 0
+        x2 = x1 + 1
+        x2 = w - 1 if x2 > w - 1
+        y2 = y1 + 1
+        y2 = h - 1 if y2 > h - 1
+        val = px[y1 * w + x1]
+        zeroes = (x1 == x0 || x1 == x2 || y1 == y0 || y1 == y2) ? 1 : 0
+
+        x = x0
+        while x <= x2
+          y = y0
+          while y <= y2
+            unless x == x1 && y == y1
+              zeroes += 1 if px[y * w + x] == val
+              return true if zeroes > 2
+            end
+            y += 1
+          end
+          x += 1
+        end
+        false
+      end
+
+      # 未变像素淡显：亮度按 pixelmatch drawGrayPixel 合成到白底（a 恒为 255）
+      def gray_blend(p)
+        r = (p >> 24) & 0xFF
+        g = (p >> 16) & 0xFF
+        b = (p >> 8) & 0xFF
+        lum = r * 0.29889531 + g * 0.58662247 + b * 0.11448223
+        v = (255 + (lum - 255) * GRAY_ALPHA).round
+        v = 0 if v < 0
+        v = 255 if v > 255
+        (v << 24) | (v << 16) | (v << 8) | 0xFF
       end
 
       # 不加载整图，直接从 PNG IHDR 读宽高（护栏要在读图前生效）
