@@ -8,10 +8,13 @@ Gem::Specification.new do |spec|
   spec.name        = "ruby-figma-bridge"
   spec.version     = RubyFigmaBridge::VERSION
   spec.authors     = ["weisun"]
-  spec.summary     = "Figma MCP bridge with design-to-code workflow, fidelity gates and layer lint"
+  spec.summary     = "Figma MCP bridge: design-to-code workflow, region diff attribution, orchestration scaffolding for weaker LLMs"
   spec.description = <<~DESC.strip
-    Ruby CLI for Figma MCP: design brief generation, pixel diff, layer organization lint,
-    session snapshot/diff for human-AI collaboration safety, recipe compiler, and skill export.
+    Ruby CLI for Figma MCP: REST + MCP dual channels, design brief generation, perceptual and
+    batch pixel diff with per-region text attribution (offset/color/missing/extra), layer
+    organization lint, session snapshot/diff for human-AI collaboration safety, recipe compiler,
+    per-frame session state with a one-shot round pipeline and token-budget design output,
+    and skill export — built to compensate for weaker models' vision and context-orchestration gaps.
   DESC
   spec.license     = "BSD-3-Clause"
   spec.homepage    = "https://github.com/ixepet/ruby-figma-bridge"

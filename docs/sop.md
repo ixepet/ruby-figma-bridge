@@ -87,6 +87,24 @@ ruby bin/figma figma-sync "<url>?node-id=..." --deep=true --out=sync.md
 - `--deep=true` deep-thinking switch: the report appends an «intent-analysis hint block» prompting the AI to judge each change's intent one by one and list spread candidates.
 **Known limits**: get_metadata does not include fill colors / text content / fonts, so color-related manual edits are invisible to sync (the report flags this; back-fill with get_design_context).
 
+## 9. Orchestration Scaffolding (new in v0.15–v0.16; full rationale in docs/context-orchestration.md)
+
+The outer loop that compensates for weak context-orchestration models — the tool remembers, sequences and routes; the model decides:
+```bash
+ruby-figma-bridge state --init "<url>?node-id=1-2" --goal="登录卡片"  # per-frame session (index auto-maintained)
+ruby-figma-bridge brief "<url>?node-id=1-2" --out_dir=brief-out --session=true
+# …implement in the project…
+ruby-figma-bridge run --render=render.png      # diff + region attribution + recipe draft + phase advance (rounds/ node-isolated)
+ruby-figma-bridge write "<url>" --recipe=<draft> --dry_run=true   # after filling TODO:bbox targets
+ruby-figma-bridge write "<url>" --recipe=<draft> --confirm=true
+ruby-figma-bridge version "<url>" --title="v1"                    # auto-records into the session
+```
+- Every round **starts** with `state --distill=true` (goal / status / next step) — the model never carries workflow memory itself;
+- Multi-frame files: `state --all` overview; commands with a node URL auto-route to the right session (`--node` to select); `state --migrate` converts a legacy single session;
+- Phase machine `brief → implement → diff → fix → verify → archive` is advanced by run automatically (pass→verify, fail→fix); manual override: `state --phase=…`;
+- Recipe drafts fully validate: `remove_node` compiles with a PAGE guard; `flag_manual` (missing elements) intentionally emits no JS — route it through the figma-write code channel;
+- Rounds beyond 20 fold into `journal_memory` (goal/progress/todos, rule-based, no LLM).
+
 ## Layer Organization Conventions (new in v0.5; full text in docs/layer-organization.md; auto-checkable with `figma-lint`)
 1. **Zone numeric prefixes**: `00_背景 / 01_顶部 / 02_内容 / 03_底栏 / 04_安全区` — the prefix is both the z-order and the reading order;
 2. **Name as address**: slash-hierarchical naming `zone/element/state` (e.g., `按钮/更换底`, `学生卡片/张小明-RENO`); scripts address nodes by name; renaming equals changing an interface;
@@ -200,6 +218,24 @@ ruby bin/figma figma-sync "<url>?node-id=..." --deep=true --out=sync.md
 - 任何写操作前须获用户明确确认；**用户手动修改永不覆盖**；
 - `--deep=true` 深思考开关：报告附加«意图分析提示块»، 提示 AI 逐条判断修改意图并列出铺展候选。
 **已知边界**：get_metadata 不含填充色/文字内容/字体，颜色类手动修改 sync 不可见（报告已标注，需 get_design_context 补拉）。
+
+## 9. 编排外挂（v0.15–v0.16 新增；原理全文见 docs/context-orchestration.md）
+
+补偿上下文编排弱模型的外层循环——工具负责记忆、排程、路由，模型只做决策：
+```bash
+ruby-figma-bridge state --init "<url>?node-id=1-2" --goal="登录卡片"  # 每 frame 独立会话（索引自维护）
+ruby-figma-bridge brief "<url>?node-id=1-2" --out_dir=brief-out --session=true
+# ……在项目里实现……
+ruby-figma-bridge run --render=render.png      # diff + 区域归因 + recipe 草案 + 阶段推进（rounds/ 按节点隔离）
+ruby-figma-bridge write "<url>" --recipe=<草案> --dry_run=true   # 先把 TODO:bbox 补成节点名
+ruby-figma-bridge write "<url>" --recipe=<草案> --confirm=true
+ruby-figma-bridge version "<url>" --title="v1"                    # 自动入档会话
+```
+- 每轮**开头**先 `state --distill=true`（目标/现状/下一步）——工作流记忆不放在模型里；
+- 多 frame 文件：`state --all` 总览；带节点 URL 的命令自动路由到正确会话（`--node` 手动选择）；旧单会话用 `state --migrate` 迁移；
+- 阶段机 `brief → implement → diff → fix → verify → archive` 由 run 自动推进（pass→verify，fail→fix），手动覆盖用 `state --phase=…`；
+- recipe 草案整体可校验：`remove_node` 编译带 PAGE 防护；`flag_manual`（元素缺失）有意不产 JS——转 figma-write 代码通道；
+- rounds 超 20 条自动折叠进 `journal_memory`（目标/进展/待办，纯规则无 LLM）。
 
 ## 图层组织规范（v0.5 新增，全文见 docs/layer-organization.md，可用 `figma-lint` 自动检查）
 1. **分区数字前缀**：`00_背景 / 01_顶部 / 02_内容 / 03_底栏 / 04_安全区`，前缀即 z 序与阅读顺序；

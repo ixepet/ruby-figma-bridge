@@ -1,12 +1,14 @@
 # ruby-figma-bridge — A Figma MCP Ruby Bridge Toolkit
 
-[![Gem Version](https://badge.fury.io/rb/ruby-figma-bridge.svg)](https://badge.fury.io/rb/ruby-figma-bridge)
+[![Gem Version](https://img.shields.io/gem/v/ruby-figma-bridge?logo=rubygems&label=ruby-figma-bridge)](https://rubygems.org/gems/ruby-figma-bridge)
+[![Gem Downloads](https://img.shields.io/gem/dt/ruby-figma-bridge)](https://rubygems.org/gems/ruby-figma-bridge)
 [![CI](https://github.com/ixepet/ruby-figma-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/ixepet/ruby-figma-bridge/actions/workflows/ci.yml)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 
 > Goal: replicate how Claude Code / Codex operate Figma, and bake that logic into a reusable
 > set of local Ruby scripts, closing the gap between Figma MCP and local CLI workflows,
-> scripted processes, and fidelity verification.
+> scripted processes, and fidelity verification — so that **weaker models (limited vision or
+> context orchestration) can still ship pixel-faithful designs**.
 
 ## Installation
 
@@ -44,7 +46,7 @@ ruby-figma-bridge skill export --to=.agents/skills/ruby-figma-bridge
 ## Quick Start
 
 ```bash
-# 1. Environment self-check
+# 1. Environment self-check (config, token, vips/chunky_png, MCP handshake)
 ruby-figma-bridge doctor --json
 
 # 2. Configuration (the first run prompts you to create it)
@@ -52,10 +54,19 @@ ruby-figma-bridge doctor --json
 #    User-level: ~/.config/ruby-figma-bridge/mcp.toml
 #    Reference: config/mcp.example.toml
 
-# 3. Generate the design brief
-ruby-figma-bridge brief "https://www.figma.com/design/KEY/F?node-id=1-2" --out_dir=brief-out
+# 3. Open a session (per-frame state; several frames per file are tracked independently)
+ruby-figma-bridge state --init "https://www.figma.com/design/KEY/F?node-id=1-2" --goal="login card"
 
-# 4. Layer organization lint
+# 4. Generate the design brief (auto-records into the session)
+ruby-figma-bridge brief "https://www.figma.com/design/KEY/F?node-id=1-2" --out_dir=brief-out --session=true
+
+# 5. After implementing locally, run one round: diff → region attribution → recipe draft
+ruby-figma-bridge run --render=render.png
+
+# 6. Ask the tool where you are / what's next (three-line distill for weak models)
+ruby-figma-bridge state --distill=true
+
+# Layer organization lint (CI gate)
 ruby-figma-bridge lint "https://www.figma.com/design/KEY/F?node-id=1-2"
 ```
 
@@ -190,7 +201,9 @@ figma-bridge/
 ├── docs/research-notes.md          # Research process, CC/Codex fidelity conclusions, pitfall notes
 ├── docs/sop.md                     # ★ Standard workflow v0.5 (pre-work sampling gate + layer organization spec + 12 iron rules)
 ├── docs/layer-organization.md      # ★ Layer organization spec (rule source for figma-lint)
-├── docs/html-to-figma.md           # ★ html_to_figma pre-flight pipeline + layout rules (field-measured)
+├── docs/html-to-figma.md           # ★ html_to_figma pre-render pipeline + layout rules (field-measured)
+├── docs/node-ecosystem-borrowing.md # ★ v0.13.0 research log: Framelink/pixelmatch/reg-cli/FigmaToCode comparison & adopted ideas (bilingual)
+├── docs/context-orchestration.md   # ★ v0.15–v0.16 research + design: session state, run pipeline, budget (bilingual)
 ├── docs/execution-report-*.md      # ★ Experience distillation and application execution report (fidelity baseline + layer organization)
 ├── docs/lint/                      # figma-lint dogfood reports and metadata archive
 ├── docs/snapshots/                 # ★ Session snapshots (figma-snapshot output) and sync demo report
@@ -407,12 +420,14 @@ Note: that run consumed Figma AI credits.
 
 # ruby-figma-bridge —— Figma MCP Ruby 桥接工具
 
-[![Gem Version](https://badge.fury.io/rb/ruby-figma-bridge.svg)](https://badge.fury.io/rb/ruby-figma-bridge)
+[![Gem Version](https://img.shields.io/gem/v/ruby-figma-bridge?logo=rubygems&label=ruby-figma-bridge)](https://rubygems.org/gems/ruby-figma-bridge)
+[![Gem Downloads](https://img.shields.io/gem/dt/ruby-figma-bridge)](https://rubygems.org/gems/ruby-figma-bridge)
 [![CI](https://github.com/ixepet/ruby-figma-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/ixepet/ruby-figma-bridge/actions/workflows/ci.yml)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 
 > 目标：参考 Claude Code / Codex 操作 Figma 的逻辑与调用方式，在本地用 Ruby 固化成一套可复用脚本，
-> 补齐 Figma MCP 在本地 CLI 化、流程固化与还原度验收上的差距。
+> 补齐 Figma MCP 在本地 CLI 化、流程固化与还原度验收上的差距——让**视觉与上下文编排偏弱的模型
+> 也能交付像素级还原的设计**。
 
 ## 安装
 
@@ -450,7 +465,7 @@ ruby-figma-bridge skill export --to=.agents/skills/ruby-figma-bridge
 ## 快速开始
 
 ```bash
-# 1. 环境自检
+# 1. 环境自检（配置、token、vips/chunky_png、MCP 握手）
 ruby-figma-bridge doctor --json
 
 # 2. 配置（首次运行会提示创建）
@@ -458,10 +473,19 @@ ruby-figma-bridge doctor --json
 #    用户级: ~/.config/ruby-figma-bridge/mcp.toml
 #    参考: config/mcp.example.toml
 
-# 3. 生成设计 brief
-ruby-figma-bridge brief "https://www.figma.com/design/KEY/F?node-id=1-2" --out_dir=brief-out
+# 3. 开会话（每 frame 独立状态；一个文件多个 frame 互不串写）
+ruby-figma-bridge state --init "https://www.figma.com/design/KEY/F?node-id=1-2" --goal="登录卡片"
 
-# 4. 图层体检
+# 4. 生成设计 brief（自动入档会话）
+ruby-figma-bridge brief "https://www.figma.com/design/KEY/F?node-id=1-2" --out_dir=brief-out --session=true
+
+# 5. 本地实现后跑一轮：diff → 区域归因 → recipe 草案
+ruby-figma-bridge run --render=render.png
+
+# 6. 问工具"我在哪、下一步"（弱模型三行摘要）
+ruby-figma-bridge state --distill=true
+
+# 图层组织体检（CI 门禁）
 ruby-figma-bridge lint "https://www.figma.com/design/KEY/F?node-id=1-2"
 ```
 
@@ -594,6 +618,8 @@ figma-bridge/
 ├── docs/sop.md                     # ★标准工作流 v0.5（动工前采样门禁 + 图层组织规范 + 12 条铁律）
 ├── docs/layer-organization.md      # ★图层组织规范（figma-lint 的规则出处）
 ├── docs/html-to-figma.md           # ★html_to_figma 导入预检管线＋排版规则（实测踩坑）
+├── docs/node-ecosystem-borrowing.md # ★v0.13.0 调研记录：Framelink/pixelmatch/reg-cli/FigmaToCode 对比与取舍（双语）
+├── docs/context-orchestration.md   # ★v0.15–v0.16 调研+设计：会话状态、run 流水线、上下文预算（双语）
 ├── docs/execution-report-*.md      # ★经验抽象与应用执行报告（还原度底线 + 图层组织）
 ├── docs/lint/                      # figma-lint 犬食报告与元数据存档
 ├── docs/snapshots/                 # ★会话快照（figma-snapshot 输出）与 sync 演示报告
