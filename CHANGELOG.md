@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## v0.12.1 — 许可证改为 BSD-3-Clause，发布流程对齐 powertom 规范
+
+### 变更
+- **LICENSE**：MIT → BSD-3-Clause
+- **gemspec**：license 字段更新，metadata 对齐 powertom 风格
+- **Rakefile**：引入 `bundler/gem_tasks`（提供 `rake release`）
+- **release.yml**：OIDC trusted publishing + Sigstore attestation + 自动创建 GitHub Release
+- **仓库清理**：移除本地配置与内部开发文档；README / CHANGELOG / docs 清理内部会话工具相关引用
+- **测试修复**：配置相关测试回退到 `config/mcp.example.toml`，示例配置补齐 `skills` 映射；修复 `scripts/figma-gen-icon.rb` 语法错误
+
 ## v0.12.0 — 项目更名：figma-bridge → ruby-figma-bridge
 
 > 全面改名（用户确认）：gem 名、CLI 命令、模块名、目录名、环境变量、配置目录全部更换。

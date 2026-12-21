@@ -1,8 +1,8 @@
-# figma-bridge 配置示例 —— 复制为 mcp.toml 并按需修改
+# ruby-figma-bridge 配置示例 —— 复制为 mcp.toml 并按需修改
 # 放置位置（按优先级）：
-#   ./.figma-bridge/mcp.toml          （项目级，推荐）
-#   ~/.config/figma-bridge/mcp.toml   （用户级）
-# 或通过 --config=PATH / ENV["FIGMA_BRIDGE_CONFIG"] 显式指定
+#   ./.ruby-figma-bridge/mcp.toml          （项目级，推荐）
+#   ~/.config/ruby-figma-bridge/mcp.toml   （用户级）
+# 或通过 --config=PATH / ENV["RUBY_FIGMA_BRIDGE_CONFIG"] 显式指定
 #
 # 依赖: gem install --user-install toml-rb   （纯 Ruby TOML 解析器）
 # 注意：顶层数组必须写在任何 [table] 之前，否则会被归进上一个表
@@ -43,3 +43,32 @@ enable_base64_response = true   # 沙箱/无 curl 场景必须内联 base64
 
 [defaults.design_context]
 client_languages = "typescript"
+
+[skills]
+"figma-pages" = "scripts/figma-pages.rb"
+"figma-inspect" = "scripts/figma-inspect.rb"
+"figma-design-to-code" = "scripts/figma-design-to-code.rb"
+"figma-tokens" = "scripts/figma-tokens.rb"
+"figma-assets" = "scripts/figma-assets.rb"
+"figma-screenshot" = "scripts/figma-screenshot.rb"
+"figma-comments" = "scripts/figma-comments.rb"
+"figma-code-connect" = "scripts/figma-code-connect.rb"
+"figma-write" = "scripts/figma-write.rb"
+"figma-sync-code" = "scripts/figma-sync-code.rb"
+"figma-new-file" = "scripts/figma-new-file.rb"
+"figma-gen-image" = "scripts/figma-gen-image.rb"
+"figma-gen-icon" = "scripts/figma-gen-icon.rb"
+"figma-diagram" = "scripts/figma-diagram.rb"
+"figma-export-video" = "scripts/figma-export-video.rb"
+"figma-weave" = "scripts/figma-weave.rb"
+"figma-shaders" = "scripts/figma-shaders.rb"
+"figma-plugins" = "scripts/figma-plugins.rb"
+"figma-skill" = "scripts/figma-skill.rb"
+"figma-diff" = "scripts/figma-diff.rb"
+"figma-verify" = "scripts/figma-verify.rb"
+"figma-brief" = "scripts/figma-brief.rb"
+"figma-version" = "scripts/figma-version.rb"
+"figma-doctor" = "scripts/figma-doctor.rb"
+"figma-lint" = "scripts/figma-lint.rb"
+"figma-snapshot" = "scripts/figma-snapshot.rb"
+"figma-sync" = "scripts/figma-sync.rb"

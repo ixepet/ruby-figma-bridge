@@ -5,7 +5,8 @@ require_relative "../lib/ruby_figma_bridge"
 
 class TestConfig < Minitest::Test
   ROOT = File.expand_path("..", __dir__)
-  TOML = File.join(ROOT, "config/mcp.toml")
+  # 本地 config/mcp.toml 不入库（含个人配置），公开仓库/CI 回退到示例配置
+  TOML = File.exist?(File.join(ROOT, "config/mcp.toml")) ? File.join(ROOT, "config/mcp.toml") : File.join(ROOT, "config/mcp.example.toml")
 
   def test_toml_config_loads
     skip "未安装 toml-rb（gem install --user-install toml-rb）" unless toml_available?
@@ -41,7 +42,7 @@ class TestConfig < Minitest::Test
 
   def test_default_config_path_prefers_toml
     assert_equal File.join(ROOT, "config/mcp.toml"), RubyFigmaBridge::CONFIG_TOML
-    assert File.exist?(RubyFigmaBridge::CONFIG_TOML), "config/mcp.toml 应存在"
+    assert File.exist?(File.join(ROOT, "config/mcp.example.toml")), "config/mcp.example.toml 应存在"
   end
 
   private

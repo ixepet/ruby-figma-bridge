@@ -290,4 +290,3 @@ ruby bin/figma figma-doctor --ping=true
 `use_figma` 画卡片 → `generate_vector_illustration` 生成火箭矢量图标 →
 `get_design_context` 自动把图标识别为 SVG asset 引用 → `get_screenshot` base64 内联截图 → `save_file_version` 存档。
 注：该次生成调用了 Figma AI credits。
-

@@ -5,7 +5,11 @@ require "fileutils"
 
 RSpec.describe "RubyFigmaBridge config" do
   let(:root) { File.expand_path("..", __dir__) }
-  let(:toml_path) { File.join(root, "config/mcp.toml") }
+  # 本地 config/mcp.toml 不入库（含个人配置），公开仓库/CI 回退到示例配置
+  let(:toml_path) do
+    local = File.join(root, "config/mcp.toml")
+    File.exist?(local) ? local : File.join(root, "config/mcp.example.toml")
+  end
 
   def toml_available?
     require "toml-rb"

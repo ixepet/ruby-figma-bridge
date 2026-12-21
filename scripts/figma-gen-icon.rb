@@ -41,7 +41,7 @@ def main
   )
   puts JSON.pretty_generate({ generated: gen })
   node_id = gen["nodeId"] || gen["node_id"]
-  next unless node_id
+  return unless node_id
   dc = figma.get_design_context(node_id: node_id)
   assets = extract_asset_urls(JSON.generate(dc))
   puts JSON.pretty_generate({ design_context_assets: assets,
