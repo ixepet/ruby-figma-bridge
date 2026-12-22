@@ -22,7 +22,7 @@ require "json"
 
 module RubyFigmaBridge
   module Recipe
-    SUPPORTED_OPS = %w[set_text set_fill move resize cover_text clear_text clear_fill set_auto_layout set_padding set_item_spacing remove_node flag_manual].freeze
+    SUPPORTED_OPS = %w[set_text set_fill move resize cover_text clear_text clear_fill set_auto_layout set_padding set_item_spacing remove_node flag_manual convert_to_auto_layout wrap_in_frame reparent reorder_children set_sizing].freeze
     SUPPORTED_EXTENSIONS = %w[.json .toml].freeze
 
     # --- 输入加载（按扩展名分发，不做内容嗅探）---
@@ -191,6 +191,50 @@ module RubyFigmaBridge
         validate_required(op, "target", prefix, errors)
         validate_required(op, "reason", prefix, errors)
         check_unknown_fields(op, %w[op target reason bbox], prefix, errors)
+      when "convert_to_auto_layout"
+        validate_required(op, "target", prefix, errors)
+        if op["direction"] && !%w[HORIZONTAL VERTICAL].include?(op["direction"])
+          errors << { field: "#{prefix}/direction", rule: "enum", message: "direction 必须是 HORIZONTAL 或 VERTICAL" }
+        end
+        if op["primary_align"] && !%w[MIN CENTER MAX SPACE_BETWEEN].include?(op["primary_align"])
+          errors << { field: "#{prefix}/primary_align", rule: "enum", message: "primary_align 必须是 MIN/CENTER/MAX/SPACE_BETWEEN" }
+        end
+        if op["counter_align"] && !%w[MIN CENTER MAX BASELINE].include?(op["counter_align"])
+          errors << { field: "#{prefix}/counter_align", rule: "enum", message: "counter_align 必须是 MIN/CENTER/MAX/BASELINE" }
+        end
+        check_unknown_fields(op, %w[op target direction item_spacing padding primary_sizing counter_sizing primary_align counter_align], prefix, errors)
+      when "wrap_in_frame"
+        validate_required(op, "targets", prefix, errors)
+        unless op["targets"].is_a?(Array) && op["targets"].length >= 2
+          errors << { field: "#{prefix}/targets", rule: "type", message: "targets 必须是 2+ 个节点路径的数组" }
+        end
+        if op["layout_mode"] && !%w[HORIZONTAL VERTICAL].include?(op["layout_mode"])
+          errors << { field: "#{prefix}/layout_mode", rule: "enum", message: "layout_mode 必须是 HORIZONTAL 或 VERTICAL" }
+        end
+        check_unknown_fields(op, %w[op targets name layout_mode], prefix, errors)
+      when "reparent"
+        validate_required(op, "target", prefix, errors)
+        validate_required(op, "new_parent", prefix, errors)
+        if op["position"] && !%w[first last].include?(op["position"])
+          errors << { field: "#{prefix}/position", rule: "enum", message: "position 必须是 first 或 last" }
+        end
+        check_unknown_fields(op, %w[op target new_parent position], prefix, errors)
+      when "reorder_children"
+        validate_required(op, "target", prefix, errors)
+        validate_required(op, "axis", prefix, errors)
+        unless %w[x y center_x center_y].include?(op["axis"])
+          errors << { field: "#{prefix}/axis", rule: "enum", message: "axis 必须是 x / y / center_x / center_y" }
+        end
+        check_unknown_fields(op, %w[op target axis], prefix, errors)
+      when "set_sizing"
+        validate_required(op, "target", prefix, errors)
+        if op["horizontal"] && !%w[AUTO FIXED].include?(op["horizontal"])
+          errors << { field: "#{prefix}/horizontal", rule: "enum", message: "horizontal 必须是 AUTO 或 FIXED" }
+        end
+        if op["vertical"] && !%w[AUTO FIXED].include?(op["vertical"])
+          errors << { field: "#{prefix}/vertical", rule: "enum", message: "vertical 必须是 AUTO 或 FIXED" }
+        end
+        check_unknown_fields(op, %w[op target horizontal vertical], prefix, errors)
       end
 
       errors
@@ -279,10 +323,15 @@ module RubyFigmaBridge
                 "// 像素差异无法推断应创建的节点内容，请改用 figma-bridge write --code/--code_file 实现"]
       end
 
+      # wrap_in_frame 不需要单个 target——它用 targets[] 数组在自己分支里查节点
+      has_target = op_name != "wrap_in_frame"
+
       # target 解析：限定在当前 page，防止越权
       # 注意：MCP 上下文中 figma.notify 不存在，用 console.warn + throw 替代
-      lines << "const target_#{index} = findNodeByPath(#{target.inspect});"
-      lines << "if (!target_#{index}) { console.warn('Target not found: #{target}'); throw new Error('Target not found: #{target}'); }"
+      if has_target
+        lines << "const target_#{index} = findNodeByPath(#{target.inspect});"
+        lines << "if (!target_#{index}) { console.warn('Target not found: #{target}'); throw new Error('Target not found: #{target}'); }"
+      end
 
       case op_name
       when "set_text"
@@ -327,6 +376,46 @@ module RubyFigmaBridge
         # 实战坑位（heuristics/figma_pitfalls.md）：page.remove() 禁止——删除前挡掉 PAGE 类型
         lines << "if (target_#{index}.type === 'PAGE') { console.warn('Refusing to remove PAGE: #{target}'); throw new Error('Refusing to remove a PAGE node'); }"
         lines << "target_#{index}.remove();"
+      when "convert_to_auto_layout"
+        lines << "// 一键 convert：推断 direction/itemSpacing + 排序子节点 + 设 sizing（js_kit 内建 resize→sizing 顺序保护）"
+        opts = {
+          direction: op["direction"],
+          itemSpacing: op["item_spacing"],
+          padding: op["padding"],
+          primarySizing: op["primary_sizing"],
+          counterSizing: op["counter_sizing"],
+          primaryAlign: op["primary_align"],
+          counterAlign: op["counter_align"]
+        }.compact
+        lines << "FB.convertFrameToAutoLayout(target_#{index}, #{opts.to_json});"
+      when "wrap_in_frame"
+        lines << "// wrap_in_frame: 把 targets[] 包进新 frame，自动转绝对坐标为相对"
+        # 需要额外查每个 target 节点
+        op["targets"].each_with_index do |t, ti|
+          lines << "const wrap_target_#{ti} = findNodeByPath(#{t.inspect});"
+          lines << "if (!wrap_target_#{ti}) { console.warn('wrap_in_frame target not found: #{t}'); throw new Error('Target not found: #{t}'); }"
+        end
+        name = op["name"] ? op["name"].inspect : "null"
+        layout = op["layout_mode"] ? op["layout_mode"].inspect : "null"
+        target_ids = op["targets"].each_with_index.map { |_, ti| "wrap_target_#{ti}" }.join(", ")
+        lines << "const new_frame_#{index} = FB.wrapInFrame([#{target_ids}], #{name}, #{layout});"
+      when "reparent"
+        lines << "const new_parent_#{index} = findNodeByPath(#{op['new_parent'].inspect});"
+        lines << "if (!new_parent_#{index}) { console.warn('reparent new_parent not found: #{op['new_parent']}'); throw new Error('New parent not found'); }"
+        position = op["position"] ? op["position"].inspect : "null"
+        lines << "FB.reparent(target_#{index}, new_parent_#{index}, #{position});"
+      when "reorder_children"
+        axis_map = { "x" => "x", "y" => "y", "center_x" => "center_x", "center_y" => "center_y" }
+        lines << "FB.sortChildrenByPosition(target_#{index}, #{axis_map[op['axis']].inspect});"
+      when "set_sizing"
+        lines << "// set_sizing: 设子节点的 layoutSizing（要求父节点是 auto layout）"
+        lines << "// AUTO=HUG, FIXED=FIXED（Figma API 枚举值）"
+        if op["horizontal"]
+          lines << "target_#{index}.layoutSizingHorizontal = #{op['horizontal'].inspect};"
+        end
+        if op["vertical"]
+          lines << "target_#{index}.layoutSizingVertical = #{op['vertical'].inspect};"
+        end
       end
 
       lines

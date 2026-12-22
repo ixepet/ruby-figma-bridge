@@ -21,7 +21,7 @@ require "rexml/document"
 
 module RubyFigmaBridge
   module LayerLint
-    Node = Struct.new(:id, :type, :name, :x, :y, :w, :h, :hidden, :children, :parent) do
+    Node = Struct.new(:id, :type, :name, :x, :y, :w, :h, :hidden, :children, :parent, :raw_attributes) do
       def path_names
         names = []
         n = self
@@ -51,6 +51,19 @@ module RubyFigmaBridge
         end
         false
       end
+
+      # Auto Layout 便捷方法（基于 raw_attributes，metadata XML 里 Connector 通道已注入这些属性）
+      def layout_mode
+        raw_attributes && raw_attributes["layoutMode"]
+      end
+
+      def has_auto_layout?
+        layout_mode && layout_mode != "NONE"
+      end
+
+      def item_spacing
+        raw_attributes && raw_attributes["itemSpacing"]&.to_f
+      end
     end
 
     Issue = Struct.new(:rule, :severity, :node_id, :node_name, :path, :message)
@@ -69,7 +82,12 @@ module RubyFigmaBridge
       "R5" => "overlay-z（浮层 z 序）",
       "R6" => "toast-last（toast 置顶）",
       "R7" => "root-text（根下文本分组）",
-      "R8" => "empty-frame（空帧）"
+      "R8" => "empty-frame（空帧）",
+      "R9" => "auto-layout（结构化容器应为 auto layout）",
+      "R9a" => "frames-without-auto-layout（有布局职责但未启用 auto layout）",
+      "R9b" => "negative-auto-layout-gap（auto layout 间距为负）",
+      "R9c" => "leftover-frames（auto layout 内不必要的嵌套 auto layout）",
+      "R10" => "group-vs-frame（group 承载布局职责应改用 frame）"
     }.freeze
 
     class << self
@@ -114,6 +132,11 @@ module RubyFigmaBridge
         n.hidden = el.attributes["hidden"] == "true"
         n.parent = parent
         n.children = []
+        # 保留 XML 全部原始属性（layoutMode / itemSpacing / paddingTop / primaryAxisAlignItems 等）
+        # Auto Layout 专项规则（R9a/R9b/R9c）需要读这些
+        attrs = {}
+        el.attributes.each { |k, v| attrs[k] = v }
+        n.raw_attributes = attrs
         el.elements.each do |child|
           c = build_node(child, n)
           n.children << c unless c.hidden # 隐藏节点及其子树不参与体检
@@ -177,12 +200,14 @@ module RubyFigmaBridge
           check_modal_bg(container, issues)
         end
 
-        # 所有容器规则：R5 / R6 / R9 / R10
+        # 所有容器规则：R5 / R6 / R9 / R9b / R9c / R10
         all.each do |n|
           next unless %w[frame canvas section group].include?(n.type)
           check_overlay_zorder(n, issues)
           check_toast_last(n, issues)
           check_auto_layout_suggestion(n, issues)
+          check_negative_auto_layout_gap(n, issues)  # R9b
+          check_leftover_frames(n, issues)            # R9c
           check_group_vs_frame(n, issues)
         end
 
@@ -266,21 +291,23 @@ module RubyFigmaBridge
         end
       end
 
-      # R9：结构化容器建议使用 auto layout（v0.11.0 新增，对齐官方最佳实践）
-      # 官方文档：https://developers.figma.com/docs/figma-mcp-server/structure-figma-file/
-      # 启发式：frame 有 3+ 个同类型子节点，且子节点在 x 或 y 方向对齐（间距均匀）→ 建议 auto layout
-      # 注意：metadata XML 通常不含 layoutMode 属性，此规则基于结构启发式判断，仅 info 级别
+      # R9：结构化容器应为 auto layout（v0.11.0 新增，v0.17.0 从 info 升 warn）
+      # 官方文档：Figma MCP Rule 12a — 有结构关系的子节点一定要 createAutoLayout
+      # 启发式：frame 有 3+ 个同类型子节点且对齐 → warn 建议转 auto layout
+      # 如果 metadata XML 已含 layoutMode 属性且该 frame 已是 auto layout → 跳过（不需要建议）
       def check_auto_layout_suggestion(container, issues)
         return unless container.type == "frame"
+        # 已是 auto layout 的 frame 跳过——我们用 R9b/R9c 管 auto layout 的质量问题
+        return if container.has_auto_layout?
         children = container.children
         return if children.length < 3
 
-        # 跳过已经是浮层/弹窗模式的容器（R4/R5/R6 已覆盖）
+        # 跳过浮层/弹窗模式容器（R4/R5/R6 已覆盖）
         return if container.name.to_s =~ MODAL_OVERLAY_EXEMPT
 
-        # 检查子节点是否同类型且对齐
+        # 子节点同类型才建议
         types = children.map(&:type).uniq
-        return unless types.length == 1 # 不同类型子节点不建议
+        return unless types.length == 1
 
         # 检查是否在 x 或 y 方向对齐（允许 2px 误差）
         xs = children.map(&:x)
@@ -288,23 +315,48 @@ module RubyFigmaBridge
         x_aligned = (xs.max - xs.min) <= 2
         y_aligned = (ys.max - ys.min) <= 2
 
-        # 检查间距是否均匀（垂直排列看 y 间隔，水平排列看 x 间隔）
+        # 否则检查规律排列
         if !x_aligned && !y_aligned
-          # 既不x对齐也不y对齐，检查是否有规律排列
-          if children.length >= 3
-            # 垂直排列：x 相同，y 递增
-            vertical = xs.uniq.length == 1 && ys.each_cons(2).all? { |a, b| b > a }
-            # 水平排列：y 相同，x 递增
-            horizontal = ys.uniq.length == 1 && xs.each_cons(2).all? { |a, b| b > a }
-            return unless vertical || horizontal
-          else
-            return
-          end
+          return unless children.length >= 3
+          vertical = xs.uniq.length == 1 && ys.each_cons(2).all? { |a, b| b > a }
+          horizontal = ys.uniq.length == 1 && xs.each_cons(2).all? { |a, b| b > a }
+          return unless vertical || horizontal
         end
 
-        add_issue(issues, "R9", "info", container,
+        add_issue(issues, "R9", "warn", container,
           "容器「#{truncate(container.name)}」有 #{children.length} 个同类型子节点且对齐排列，" \
-          "建议使用 auto layout（官方最佳实践：布局容器优先 createAutoLayout）")
+          "建议使用 auto layout（官方 MCP Rule 12a：布局容器优先 createAutoLayout）")
+      end
+
+      # R9a：frame 已有 auto layout 但 itemSpacing 为负（figma-bridge 实战坑位）
+      # 负间距视觉上是重叠，会导致 lint 说"间距为 0 但子节点互相遮盖"这种矛盾描述
+      def check_negative_auto_layout_gap(frame, issues)
+        return unless frame.type == "frame"
+        return unless frame.has_auto_layout?
+        spacing = frame.item_spacing
+        return if spacing.nil? || spacing >= 0
+        add_issue(issues, "R9b", "warn", frame,
+          "auto layout 容器「#{truncate(frame.name)}」itemSpacing=#{spacing}（负间距导致子节点重叠），" \
+          "建议 ≥ 0")
+      end
+
+      # R9c：auto layout 直接子节点又包了一层不必要的 auto layout（UiChemy 叫 Leftover Frames）
+      # 典型场景：外层是 VERTICAL auto layout body，里面某个直接子节点又套了个 HORIZONTAL auto layout
+      # 如果内层只有一个子节点或内层容器尺寸就是子节点尺寸（无额外间距/padding），那层就是多余的
+      def check_leftover_frames(frame, issues)
+        return unless frame.type == "frame"
+        return unless frame.has_auto_layout?
+        # 只查直接子节点
+        frame.children.each do |child|
+          next unless child.type == "frame" && child.has_auto_layout?
+          # 内层 auto layout 的典型冗余：
+          # 1. 只有 1 个子节点（这层 frame 除了包东西没起作用）
+          if child.children.length == 1
+            add_issue(issues, "R9c", "info", child,
+              "auto layout 子帧「#{truncate(child.name)}」只有 1 个子节点，" \
+              "可考虑把其子节点直接 reparent 到外层（移除这层 wrapper）")
+          end
+        end
       end
 
       # R10：group 节点承载布局职责时建议改用 frame（v0.11.0 新增）
