@@ -56,6 +56,8 @@ module RubyFigmaBridge
         al[:padding_left] = attrs["paddingLeft"].to_f if attrs["paddingLeft"]
         al[:primary_sizing] = attrs["primaryAxisSizingMode"] if attrs["primaryAxisSizingMode"]
         al[:counter_sizing] = attrs["counterAxisSizingMode"] if attrs["counterAxisSizingMode"]
+        al[:primary_align] = attrs["primaryAxisAlignItems"] if attrs["primaryAxisAlignItems"]
+        al[:counter_align] = attrs["counterAxisAlignItems"] if attrs["counterAxisAlignItems"]
         skeleton[:auto_layout] = al unless al.empty?
       end
 
