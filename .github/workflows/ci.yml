@@ -56,9 +56,14 @@ jobs:
 
       - name: Check Ruby syntax
         run: |
-          for f in lib/**/*.rb scripts/*.rb bin/ruby-figma-bridge; do
+          # 不依赖 globstar（bash 4+ 默认不启用、3.2 根本不支持）
+          # 用 find 在任何环境都稳
+          count=0
+          while IFS= read -r f; do
             ruby -c "$f" || exit 1
-          done
+            count=$((count + 1))
+          done < <(find lib scripts bin -name '*.rb' -type f | sort)
+          echo "语法检查通过：${count} 个文件"
 
       - name: Check no real tokens in repo
         run: |
