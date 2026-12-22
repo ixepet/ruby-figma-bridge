@@ -20,7 +20,7 @@
         "required": ["op", "target"],
         "properties": {
           "op": {
-            "enum": ["set_text", "set_fill", "move", "resize", "cover_text", "clear_text", "clear_fill", "set_auto_layout", "set_padding", "set_item_spacing", "remove_node", "flag_manual"],
+            "enum": ["set_text", "set_fill", "move", "resize", "cover_text", "clear_text", "clear_fill", "set_auto_layout", "set_padding", "set_item_spacing", "remove_node", "flag_manual", "convert_to_auto_layout", "wrap_in_frame", "reparent", "reorder_children", "set_sizing"],
             "description": "操作类型"
           },
           "target": {
@@ -92,6 +92,44 @@
           "spacing": {
             "type": "number",
             "description": "set_item_spacing 的间距值"
+          },
+          "targets": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 2,
+            "description": "wrap_in_frame 的一组兄弟节点路径（2+ 个）"
+          },
+          "name": {
+            "type": "string",
+            "description": "wrap_in_frame 新 frame 的名字（可选）"
+          },
+          "layout_mode": {
+            "enum": ["HORIZONTAL", "VERTICAL"],
+            "description": "wrap_in_frame 新 frame 的 auto layout 方向（可选）"
+          },
+          "new_parent": {
+            "type": "string",
+            "description": "reparent 的目标父节点路径"
+          },
+          "position": {
+            "enum": ["first", "last"],
+            "description": "reparent 的子节点位置（可选，默认 last）"
+          },
+          "axis": {
+            "enum": ["x", "y", "center_x", "center_y"],
+            "description": "reorder_children 的排序轴"
+          },
+          "horizontal": {
+            "enum": ["AUTO", "FIXED"],
+            "description": "set_sizing 的水平 sizing（AUTO=HUG）"
+          },
+          "vertical": {
+            "enum": ["AUTO", "FIXED"],
+            "description": "set_sizing 的垂直 sizing（AUTO=HUG）"
+          },
+          "reason": {
+            "type": "string",
+            "description": "flag_manual 的人工处理原因 / remove_node 的删除原因"
           }
         }
       }

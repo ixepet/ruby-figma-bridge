@@ -15,7 +15,7 @@ RSpec.describe "v0.11.0 优化" do
       report = RubyFigmaBridge::LayerLint.lint_metadata(xml)
       r9 = report[:issues].select { |i| i.rule == "R9" }
       expect(r9.length).to eq(1)
-      expect(r9[0].severity).to eq("info")
+      expect(r9[0].severity).to eq("warn")  # v0.17.0: R9 从 info 升 warn（官方 MCP Rule 12a 是强指令）
       expect(r9[0].message).to include("auto layout")
     end
 
