@@ -51,4 +51,4 @@ CHECKSUMS
   toml-rb (6.0.0) sha256=35db853da1befde1cf49b0d0c61e50368ddb3ae1cde64d8f85267e500304127b
 
 BUNDLED WITH
-  4.1.0
+  2.6.9
