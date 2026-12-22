@@ -20,7 +20,7 @@
         "required": ["op", "target"],
         "properties": {
           "op": {
-            "enum": ["set_text", "set_fill", "move", "resize", "cover_text", "clear_text", "clear_fill", "set_auto_layout", "set_padding", "set_item_spacing"],
+            "enum": ["set_text", "set_fill", "move", "resize", "cover_text", "clear_text", "clear_fill", "set_auto_layout", "set_padding", "set_item_spacing", "remove_node", "flag_manual"],
             "description": "操作类型"
           },
           "target": {
@@ -76,6 +76,14 @@
           "counter_sizing": {
             "enum": ["AUTO", "FIXED"],
             "description": "set_auto_layout 的交叉轴尺寸模式"
+          },
+          "primary_align": {
+            "enum": ["MIN", "CENTER", "MAX", "SPACE_BETWEEN"],
+            "description": "set_auto_layout 的主轴对齐方式"
+          },
+          "counter_align": {
+            "enum": ["MIN", "CENTER", "MAX", "BASELINE"],
+            "description": "set_auto_layout 的交叉轴对齐方式"
           },
           "top": { "type": "number", "description": "set_padding 的上内边距" },
           "right": { "type": "number", "description": "set_padding 的右内边距" },
