@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## v0.16.5 — Auto Layout toolchain: bulk measure + recipe ops + lint upgrade
+
+Merged from `feat/v0170-measure` + `feat/v0170-auto-layout-fix` + `feat/v0170-auto-layout-helpers` + `feat/v0170-auto-layout-p2`. Patch-line release despite adding a new script and 5 recipe ops — all are additive, no breaking change to v0.16.4 behavior. Trigger: "评分类色彩" deep-polish report exposed gaps in structural layout ops (Body manual positioning, 3rd-division 1–3px oscillation, Connector-only `counterAxisAlignItems=CENTER` workaround).
+
+- **New script `figma-measure`** (`scripts/figma-measure.rb`, `lib/measure.rb`): one-shot batch bbox pixel-diff quantifier — loads images once, iterates bboxes in memory (chunky_png zero-IO), outputs per-target `mismatch_pct` / `kind` (match/offset/color/text_edge) / center color. Three bbox input modes: inline `targets_json`, `targets_file` (JSON array / one-per-line / `#` comments), or `meta_xml + node_ids + frame_id` (subtracts canvas offset auto). Replaces the 38 repeated Ruby one-liners per alignment task.
+- **Recipe `set_auto_layout` compile fix**: adds `primaryAxisAlignItems` / `counterAxisAlignItems` compile mapping — report §8.1 `counterAxisAlignItems=CENTER` no longer needs Connector bypass. Cross-op safety: `reorder_ops_for_safety` moves any `resize` before a following `set_auto_layout` on the same target (Figma `resize()` silently resets sizing modes to FIXED — MCP Rule 12c).
+- **JS_KIT 4 new methods** on `FB`: `convertFrameToAutoLayout(frame, opts?)` (std-based direction inference, median-gap itemSpacing, child sort by axis, resize→sizing protected via `configAutoLayout`), `wrapInFrame(children, name, layoutMode?)` (bbox compute, sibling appendChild, `fixChildren` coord correction), `sortChildrenByPosition(frame, axis)` (x/y/center_x/center_y), `reparent(node, newParent, position?)` (first/last/absolute; auto-layout parent defaults to `layoutPositioning=AUTO`).
+- **Recipe schema v2 expansion** (+5 ops): `convert_to_auto_layout`, `wrap_in_frame`, `reparent`, `reorder_children`, `set_sizing`. `wrap_in_frame` skips the single-target compile path (uses its own `targets[]` array resolution). `reparent` additionally resolves `new_parent`.
+- **LayerLint upgrade**: R9 upgraded `info → warn` (aligned 3+ same-type children without auto layout = explicit MCP Rule 12a violation). Skips already-auto-layout frames — R9b/R9c own those cases. New rules: **R9b** (warn) auto-layout `itemSpacing < 0`; **R9c** (info) auto-layout direct child frame with only 1 child (redundant wrapper, candidate for `reparent`). Node struct gains `raw_attributes` + `layout_mode` / `has_auto_layout?` / `item_spacing` helpers.
+- **brief_v2 parse**: extracts `primary_align` / `counter_align` alongside the existing sizing-mode fields from metadata XML.
+- **Tests**: 462/463 pass (skill_export HOME `~` expand = sandbox limitation, unrelated).
+
 ## v0.16.4 — Budget probe speedup, explicit design re-pull (`run --refresh`)
 
 Merged from `feat/v0170-misc`; shipped as a patch-line release rather than 0.17.0 since both
@@ -590,6 +602,18 @@ best ideas in Ruby. Full findings: `docs/node-ecosystem-borrowing.md`.
 # 中文版
 
 # CHANGELOG
+
+## v0.16.5 —— Auto Layout 工具链：批量 measure + recipe ops + lint 升级
+
+来自 `feat/v0170-measure` + `feat/v0170-auto-layout-fix` + `feat/v0170-auto-layout-helpers` + `feat/v0170-auto-layout-p2` 四个分支合并。新增脚本和 5 个 recipe op 均为增量，不破坏 v0.16.4 行为，按补丁版本发布而非 0.17.0。触发原因：评分类色彩深磨报告暴露结构性布局操作的能力短板（Body 手工定位、第三分区 1–3px 振荡、`counterAxisAlignItems=CENTER` 只能走 Connector 直调）。
+
+- **新脚本 `figma-measure`**（`scripts/figma-measure.rb` + `lib/measure.rb`）：批量 bbox 像素偏差量化——整图加载一次、逐 bbox 在内存里遍历（chunky_png 零 IO），输出每个 target 的 `mismatch_pct` / `kind`（match/offset/color/text_edge）/ 中心点取色。三种 bbox 输入方式：内联 `targets_json`、`targets_file`（JSON 数组 / 每行一个 / `#` 注释）、`meta_xml + node_ids + frame_id`（自动扣 canvas 偏移）。替换了每次像素对齐任务里重复 38 次的 Ruby 单行脚本。
+- **Recipe `set_auto_layout` compile 补 align 映射**：`primaryAxisAlignItems` / `counterAxisAlignItems` 编译进 JS——报告 §8.1 `counterAxisAlignItems=CENTER` 不必再走 Connector 直调。跨 op 安全：`reorder_ops_for_safety` 在同一 target 上 `resize` 排在 `set_auto_layout` 之后时自动前移（Figma `resize()` 会把 sizing modes 静默重置为 FIXED——MCP Rule 12c）。
+- **JS_KIT 新增 4 个 FB.* 方法**：`convertFrameToAutoLayout(frame, opts?)`（std-based direction 推断、中位数 itemSpacing、按主轴排序子节点、resize→sizing 顺序由 `configAutoLayout` 保护）、`wrapInFrame(children, name, layoutMode?)`（bbox 计算、兄弟节点 appendChild、`fixChildren` 坐标校正）、`sortChildrenByPosition(frame, axis)`（x/y/center_x/center_y 四轴）、`reparent(node, newParent, position?)`（first/last/绝对坐标；auto layout parent 默认 `layoutPositioning=AUTO` 参与布局）。
+- **Recipe schema v2 扩展（+5 op）**：`convert_to_auto_layout` / `wrap_in_frame` / `reparent` / `reorder_children` / `set_sizing`。`wrap_in_frame` 跳过常规 target 解析路径（它用 `targets[]` 数组自查节点）。`reparent` 额外解析 `new_parent` 节点路径。
+- **LayerLint 升级**：R9 `info → warn`（对齐的 3+ 同类型子节点未启用 auto layout = 违反 MCP Rule 12a 强指令）。已是 auto layout 的 frame 跳过——R9b/R9c 管 auto layout 的质量问题。新规则：**R9b**（warn）auto layout `itemSpacing < 0`；**R9c**（info）auto layout 直接子帧只有 1 子节点（冗余 wrapper，候选 `reparent`）。Node struct 加 `raw_attributes` + `layout_mode` / `has_auto_layout?` / `item_spacing` 便捷方法。
+- **brief_v2 parse**：从 metadata XML 同步提取 `primary_align` / `counter_align`。
+- **测试**：462/463 通过（skill_export HOME `~` expand = 沙箱限制，与本次改动无关）。
 
 ## v0.16.4 —— 预算探测提速、run --refresh 显式重拉设计图
 
