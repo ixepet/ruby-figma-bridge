@@ -199,6 +199,194 @@ module RubyFigmaBridge
         node.y = y || 0;
         return node;
       },
+
+      // ===== v0.17.0 新增：Auto Layout 结构性辅助方法 =====
+      // 设计动机：report 中 Body 手工定位（lint R9 建议 Auto Layout）、
+      // 第三分区"色块+标签"手工对齐 1-3px 振荡——需要一键转换 + wrap 能力。
+      // 参考：UiChemy Auto Layout 检查清单 / Locofy Group layers / Figma MCP Rule 12a
+
+      // --- convertFrameToAutoLayout(frame, opts?) ---
+      // 把手工定位的普通 frame（layoutMode=NONE）转为 auto layout。
+      // 自动推断 direction / itemSpacing / padding，子节点按主轴排序后参与布局。
+      // opts: { direction?, itemSpacing?, padding?, primarySizing?, counterSizing?,
+      //        primaryAlign?, counterAlign?, sortByAxis? }
+      // 返回：修改后的 frame；失败（无子节点）返回 null
+      convertFrameToAutoLayout(frame, opts) {
+        if (!frame || !frame.children || frame.children.length === 0) {
+          try { console.warn("FB.convertFrameToAutoLayout: frame 无子节点"); } catch (e) {}
+          return null;
+        }
+        if (FB.hasLayout(frame)) {
+          try { console.warn("FB.convertFrameToAutoLayout: frame 已是 auto-layout（" + frame.layoutMode + "）"); } catch (e) {}
+          return frame;
+        }
+        const o = opts || {};
+        const children = [...frame.children];
+
+        // 1. 推断 direction（按子节点中心坐标的标准差）
+        const centers = children.map(c => ({ c, cx: c.x + c.width / 2, cy: c.y + c.height / 2 }));
+        const meanX = centers.reduce((s, p) => s + p.cx, 0) / centers.length;
+        const meanY = centers.reduce((s, p) => s + p.cy, 0) / centers.length;
+        const stdX = Math.sqrt(centers.reduce((s, p) => s + (p.cx - meanX) ** 2, 0) / centers.length);
+        const stdY = Math.sqrt(centers.reduce((s, p) => s + (p.cy - meanY) ** 2, 0) / centers.length);
+        const direction = o.direction || (stdY > stdX ? "VERTICAL" : "HORIZONTAL");
+
+        // 2. 按主轴排序子节点（Figma children 顺序决定 auto layout 视觉顺序）
+        const axis = o.sortByAxis || (direction === "VERTICAL" ? "cy" : "cx");
+        centers.sort((a, b) => a[axis] - b[axis]);
+        frame.children = centers.map(p => p.c);
+
+        // 3. 推断 itemSpacing（取主轴上相邻子节点的间隙中位数）
+        let itemSpacing = o.itemSpacing;
+        if (itemSpacing === undefined) {
+          const gaps = [];
+          for (let i = 1; i < centers.length; i++) {
+            const prev = centers[i - 1], cur = centers[i];
+            // 主轴方向上：如果 cur 中心在 prev 之后，间隙 = cur.start - prev.end
+            if (direction === "VERTICAL") {
+              const prevEnd = prev.c.y + prev.c.height;
+              const curStart = cur.c.y;
+              if (curStart >= prevEnd) gaps.push(curStart - prevEnd);
+            } else {
+              const prevEnd = prev.c.x + prev.c.width;
+              const curStart = cur.c.x;
+              if (curStart >= prevEnd) gaps.push(curStart - prevEnd);
+            }
+          }
+          if (gaps.length > 0) {
+            gaps.sort((a, b) => a - b);
+            itemSpacing = gaps[Math.floor(gaps.length / 2)];
+          } else {
+            itemSpacing = 8; // 兜底
+          }
+        }
+
+        // 4. padding 默认 0（与原 frame 视觉保持一致）
+        const padding = o.padding !== undefined ? o.padding : 0;
+
+        // 5. sizing 默认：主轴 HUG（内容决定尺寸），交叉轴 FIXED（保持原尺寸）
+        //    这样子节点不会被拉伸或压缩，视觉上最接近原手工定位
+        const primarySizing = o.primarySizing || "AUTO";
+        const counterSizing = o.counterSizing || "FIXED";
+
+        // 6. 先 resize（保持原 frame 尺寸），再设 sizing + layoutMode
+        //    注意：layoutMode 的切换要在 resize 之后，避免 sizing 被重置
+        FB.configAutoLayout(frame, {
+          direction, itemSpacing, padding,
+          primarySizing, counterSizing,
+          primaryAlign: o.primaryAlign, counterAlign: o.counterAlign
+        });
+
+        try { console.log("FB.convertFrameToAutoLayout: " + frame.name + " → " + direction
+          + " itemSpacing=" + itemSpacing + " children=" + children.length); } catch (e) {}
+        return frame;
+      },
+
+      // --- wrapInFrame(children, name, layoutMode?) ---
+      // 把一组兄弟节点包进新 frame，appendChild 后自动把绝对坐标转为相对坐标。
+      // 如果指定 layoutMode，新 frame 自动设为 auto layout。
+      // children 可以是 node 数组，也可以是单个 node。
+      // 返回：新 frame；失败返回 null
+      wrapInFrame(children, name, layoutMode) {
+        if (!children) { try { console.warn("FB.wrapInFrame: children 为空"); } catch (e) {} return null; }
+        const arr = Array.isArray(children) ? children : [children];
+        if (arr.length === 0) return null;
+
+        // 1. 计算 bounding box（所有节点的 canvas 绝对坐标）
+        const abs = arr.map(c => FB.absOf(c));
+        const xs = abs.map(a => a.x).concat(arr.map((c, i) => abs[i].x + c.width));
+        const ys = abs.map(a => a.y).concat(arr.map((c, i) => abs[i].y + c.height));
+        const minX = Math.min(...xs), maxX = Math.max(...xs);
+        const minY = Math.min(...ys), maxY = Math.max(...ys);
+
+        // 2. 新 frame 的绝对位置 = bbox 左上角
+        //    挂到第一个子节点的 parent（兄弟节点应同 parent）
+        const parent = arr[0].parent;
+        if (!parent) { try { console.warn("FB.wrapInFrame: 子节点无 parent"); } catch (e) {} return null; }
+
+        let frame;
+        if (layoutMode) {
+          frame = FB.createAutoLayout(layoutMode, name || "Frame");
+        } else {
+          frame = figma.createFrame();
+          if (name) frame.name = name;
+        }
+        frame.resize(maxX - minX, maxY - minY);
+        parent.appendChild(frame); // append 到 parent 后再设坐标（append 前绝对坐标会被自动重算）
+        FB.placeAt(frame, minX, minY);
+
+        // 3. 把 children 从原 parent 移到新 frame
+        //    appendChild 会自动从旧 parent 移除
+        for (const c of arr) {
+          frame.appendChild(c);
+        }
+
+        // 4. 坐标校正：appendChild 后 Figma 会重新计算坐标
+        //    fixChildren 把 frame 的绝对坐标减掉，子节点变成相对 frame 的坐标
+        FB.fixChildren(frame);
+
+        // 5. 如果指定了 layoutMode，进一步推断 itemSpacing
+        if (layoutMode) {
+          FB.convertFrameToAutoLayout(frame, { direction: layoutMode });
+        }
+
+        return frame;
+      },
+
+      // --- sortChildrenByPosition(frame, axis) ---
+      // 按子节点中心坐标排序 frame.children 数组（auto layout 子节点顺序决定视觉位置）。
+      // axis: "x" / "y" / "center_x" / "center_y"；默认 "y"（垂直方向从上到下）
+      // 返回：排序后的子节点数组
+      sortChildrenByPosition(frame, axis) {
+        if (!frame || !frame.children || frame.children.length === 0) return [];
+        const ax = axis || "y";
+        const sorted = [...frame.children].sort((a, b) => {
+          if (ax === "x") return a.x - b.x;
+          if (ax === "y") return a.y - b.y;
+          if (ax === "center_x") return (a.x + a.width / 2) - (b.x + b.width / 2);
+          if (ax === "center_y") return (a.y + a.height / 2) - (b.y + b.height / 2);
+          return a.y - b.y;
+        });
+        frame.children = sorted; // Figma 允许直接赋值 children 重排
+        return sorted;
+      },
+
+      // --- reparent(node, newParent, position?) ---
+      // 把节点挂到新 parent 下（appendChild 自动从旧 parent 移除）。
+      // position: "first" / "last" / { x, y }（绝对坐标）；默认 "last"
+      // 如果 newParent 是 auto layout，默认设为参与布局（非 ABSOLUTE）
+      reparent(node, newParent, position) {
+        if (!node || !newParent) { try { console.warn("FB.reparent: 节点或新 parent 为空"); } catch (e) {} return null; }
+
+        // 先存下原绝对坐标（appendChild 后会变）
+        const abs = FB.absOf(node);
+
+        newParent.appendChild(node);
+
+        // 如果新 parent 不是 auto layout，appendChild 后可以直接设 x/y
+        if (!FB.hasLayout(newParent)) {
+          if (position && position.x !== undefined) {
+            node.x = position.x;
+            node.y = position.y || 0;
+          }
+          return node;
+        }
+
+        // 新 parent 是 auto layout：让子节点参与布局（不设 ABSOLUTE）
+        node.layoutPositioning = "AUTO";
+
+        // 如果指定了绝对坐标，强制 ABSOLUTE
+        if (position && position.x !== undefined) {
+          FB.absPos(node, position.x, position.y || 0);
+        } else if (position === "first") {
+          // 移到第一个位置：把 node 放到 children[0]
+          const rest = [...newParent.children].filter(c => c.id !== node.id);
+          newParent.children = [node, ...rest];
+        }
+        // position === "last" 是默认行为，不需要额外操作
+
+        return node;
+      },
     };
   JS
 end
