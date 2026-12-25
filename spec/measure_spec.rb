@@ -177,6 +177,15 @@ RSpec.describe RubyFigmaBridge::Measure do
       expect(result[:skipped].map { |item| item[:name] }).to eq(["outside"])
     end
 
+    it "preserves mean, max and mismatch count for a one-pixel target" do
+      design, render = white_black_pair(1, 1)
+      region = described_class.diff_per_regions(
+        design: design, render: render, driver: "vips",
+        targets: [{ name: "single", x: 0, y: 0, w: 1, h: 1 }]
+      )[:regions].first
+      expect(region).to include(samples: 1, mismatch_pixels: 1, mismatch_pct: 100.0, mean: 255.0, max: 255.0)
+    end
+
     it "rejects perceptual explicitly instead of silently downgrading" do
       design, render = white_black_pair
       expect { described_class.diff_per_regions(design: design, render: render, driver: "vips", metric: "perceptual",

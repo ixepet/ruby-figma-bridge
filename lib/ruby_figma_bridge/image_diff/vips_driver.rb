@@ -109,11 +109,48 @@ module RubyFigmaBridge
         self.class.normalize_rgb(src, dst)
       end
 
+      REDUCTION_MIN_SIDE = 64
+
+      # 旧 libvips 对 tiny image 的 avg/max/hist_find 等 reduction 会抛「dest too small」。
+      # 先向右下补 0 到至少 64×64；调用方按原面积还原 mean，max／255 计数不受补零影响。
+      def self.pad_for_reduction(image)
+        d = dims(image)
+        width = [d[:width], REDUCTION_MIN_SIDE].max
+        height = [d[:height], REDUCTION_MIN_SIDE].max
+        area = d[:width] * d[:height]
+        return [image, area] if width == d[:width] && height == d[:height]
+
+        padded = "#{image}.reduction.v"
+        sh("embed", image, padded, "0", "0", width.to_s, height.to_s)
+        [padded, width * height]
+      end
+
+      # 大图保留原 avg/max，确保 baseline 不变；补边后的 tiny image 读 stats 的完整精度 sum。
+      # 返回 [reduction 使用的图, mean, max]，mean 始终按原始像素数计算。
+      def self.reduction_mean_and_max(image, sample_count)
+        analysis, = pad_for_reduction(image)
+        return [analysis, sh("avg", image).to_f, sh("max", image).to_f] if analysis == image
+
+        csv = "#{analysis}.stats.csv"
+        sh("stats", analysis, csv)
+        row = File.readlines(csv).map(&:strip).reject(&:empty?).first.to_s.split(/\s+/)
+        raise RubyFigmaBridge::DiffError, "vips stats 输出不完整: #{csv}" if row.length < 3
+        sum = Float(row[2])
+        max = Float(row[1])
+        mean = sum / sample_count
+        unless sum.finite? && max.finite? && mean.finite? && sum >= 0 && max >= 0
+          raise RubyFigmaBridge::DiffError, "非法 vips stats 数值: #{row.inspect}"
+        end
+        [analysis, mean, max]
+      rescue ArgumentError, TypeError => e
+        raise RubyFigmaBridge::DiffError, "无法解析 vips stats: #{e.message}"
+      end
+
       # relational_const 的单波段掩码只有 0/255，直方图第 255 bin 就是 mismatch 像素数。
-      # 与 avg(mask)/255 数学等价，但避免旧 libvips 对 tiny uchar 图 avg 抛「dest too small」。
       def self.mask_mismatch_pixels(mask)
-        hist = "#{mask}.hist.v"
-        sh("hist_find", mask, hist)
+        analysis, = pad_for_reduction(mask)
+        hist = "#{analysis}.hist.v"
+        sh("hist_find", analysis, hist)
         raw = sh("getpoint", hist, "255", "0").strip
         count = Float(raw)
         unless count.finite? && count >= 0 && count == count.round
@@ -181,11 +218,11 @@ module RubyFigmaBridge
           self.class.sh("subtract", d16, r16, diff)
           self.class.sh("abs", diff, abs)
           self.class.sh("bandmean", abs, gray) # 多波段 → 单波段灰度
-          mean = self.class.sh("avg", gray).to_f
-          max = self.class.sh("max", gray).to_f
-          # 差异掩码：灰度差 > threshold 的像素置 255，直方图直接计数，避免旧 libvips tiny avg Bug。
-          self.class.sh("relational_const", gray, mask, "more", threshold.to_s)
           sample_count = dd[:width] * dd[:height] # 有效样本数（设计画布像素数），便于跨轮次对比
+          raise RubyFigmaBridge::DiffError, "图像没有有效像素" unless sample_count.positive?
+          analysis, mean, max = self.class.reduction_mean_and_max(gray, sample_count)
+          # threshold 非负，补零不会产生新的 mismatch；热力图仍使用未补边的 gray。
+          self.class.sh("relational_const", analysis, mask, "more", threshold.to_s)
           mismatch_pixels = self.class.mask_mismatch_pixels(mask)
           mismatch_pct = mismatch_pixels.to_f / sample_count * 100.0
 

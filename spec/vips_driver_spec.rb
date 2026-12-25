@@ -2,6 +2,7 @@
 require "spec_helper"
 require "json"
 require "tmpdir"
+require "chunky_png"
 
 RSpec.describe RubyFigmaBridge::ImageDiff::VipsDriver do
   FIX = File.expand_path("fixtures/images", __dir__)
@@ -57,6 +58,17 @@ RSpec.describe RubyFigmaBridge::ImageDiff::VipsDriver do
       expect(h[:fallback_used]).to be(false)
       expect(h[:sample_count]).to eq(h[:effective_samples])
       expect(h[:resized]).to eq(h[:resize][:needed])
+    end
+  end
+
+  it "preserves statistics for a one-pixel image" do
+    Dir.mktmpdir do |tmp|
+      design = File.join(tmp, "design.png")
+      render = File.join(tmp, "render.png")
+      ChunkyPNG::Image.new(1, 1, ChunkyPNG::Color::WHITE).save(design)
+      ChunkyPNG::Image.new(1, 1, ChunkyPNG::Color::BLACK).save(render)
+      result = @drv.compare(design: design, render: render, out: File.join(tmp, "diff.png"), threshold: 8)
+      expect(result).to have_attributes(mismatch_pixels: 1, mismatch_pct: 100.0, mean: 255.0, max: 255.0, effective_samples: 1)
     end
   end
 end

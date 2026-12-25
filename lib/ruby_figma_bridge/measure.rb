@@ -416,11 +416,10 @@ module RubyFigmaBridge
         vips_drv.class.sh("subtract", d16, r16, diff)
         vips_drv.class.sh("abs", diff, abs)
         vips_drv.class.sh("bandmean", abs, gray)
-        mean = vips_drv.class.sh("avg", gray).to_f
-        max = vips_drv.class.sh("max", gray).to_f
-        vips_drv.class.sh("relational_const", gray, mask, "more", threshold.to_s)
         sample_count = dd[:width] * dd[:height]
         raise DiffError, "crop 没有有效像素" unless sample_count.positive?
+        analysis, mean, max = vips_drv.class.reduction_mean_and_max(gray, sample_count)
+        vips_drv.class.sh("relational_const", analysis, mask, "more", threshold.to_s)
         mismatch_pixels = vips_drv.class.mask_mismatch_pixels(mask)
         mismatch_pct = mismatch_pixels.to_f / sample_count * 100.0
 
