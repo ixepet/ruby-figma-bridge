@@ -226,12 +226,17 @@ module RubyFigmaBridge
           mismatch_pixels = self.class.mask_mismatch_pixels(mask)
           mismatch_pct = mismatch_pixels.to_f / sample_count * 100.0
 
-          # 热力图：把灰度差放大，差异越大越亮
+          # 热力图也在 reduction 安全画布上生成，最后 crop 回原尺寸，避免 tiny linear/colourspace Bug。
           vis = File.join(tmp, "vis.v")
           a = 255.0 / [threshold, 1].max
-          self.class.sh("linear", gray, vis, a.to_s, "0")
+          self.class.sh("linear", analysis, vis, a.to_s, "0")
           vis3 = File.join(tmp, "vis3.png")
           self.class.sh("colourspace", vis, vis3, "srgb")
+          if analysis != gray
+            cropped_vis = File.join(tmp, "vis3_cropped.png")
+            self.class.sh("crop", vis3, cropped_vis, "0", "0", dd[:width].to_s, dd[:height].to_s)
+            vis3 = cropped_vis
+          end
           FileUtils.cp(vis3, out) if out
 
           Result.new(

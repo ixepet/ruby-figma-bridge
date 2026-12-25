@@ -67,8 +67,10 @@ RSpec.describe RubyFigmaBridge::ImageDiff::VipsDriver do
       render = File.join(tmp, "render.png")
       ChunkyPNG::Image.new(1, 1, ChunkyPNG::Color::WHITE).save(design)
       ChunkyPNG::Image.new(1, 1, ChunkyPNG::Color::BLACK).save(render)
-      result = @drv.compare(design: design, render: render, out: File.join(tmp, "diff.png"), threshold: 8)
+      out = File.join(tmp, "diff.png")
+      result = @drv.compare(design: design, render: render, out: out, threshold: 8)
       expect(result).to have_attributes(mismatch_pixels: 1, mismatch_pct: 100.0, mean: 255.0, max: 255.0, effective_samples: 1)
+      expect(described_class.dims(out)).to include(width: 1, height: 1)
     end
   end
 end
