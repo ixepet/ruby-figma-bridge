@@ -130,6 +130,25 @@ RSpec.describe RubyFigmaBridge::SessionState do
       expect(described_class.load(sp).data["last_diff"]["pass"]).to be false
     end
 
+    it "update_diff 接受 string key 数值，但非法指标不写盘" do
+      st = described_class.init(goal: "g", path: sp)
+      st.update_diff({ "mismatch_pct" => 2.0, "threshold" => 8, "metric" => "bandmean" })
+      expect(described_class.load(sp).data["last_diff"]["pass"]).to be(true)
+
+      before = File.read(sp)
+      [{}, { mismatch_pct: nil }, { "mismatch_pct" => "2.0" },
+       { mismatch_pct: Float::NAN }, { mismatch_pct: Float::INFINITY },
+       { mismatch_pct: -0.01 }, { mismatch_pct: 100.01 }].each do |invalid|
+        expect { st.update_diff(invalid) }.to raise_error(ArgumentError, /mismatch_pct/)
+        expect(File.read(sp)).to eq(before)
+      end
+      [-0.01, 100.01, Float::NAN].each do |invalid_threshold|
+        expect { st.update_diff({ mismatch_pct: 2.0 }, pass_threshold: invalid_threshold) }
+          .to raise_error(ArgumentError, /pass_threshold/)
+        expect(File.read(sp)).to eq(before)
+      end
+    end
+
     it "set_phase 校验合法阶段并持久化，非法阶段抛 ArgumentError" do
       st = described_class.init(goal: "g", path: sp)
       expect { st.set_phase("nope") }.to raise_error(ArgumentError, /未知 phase/)

@@ -206,8 +206,19 @@ module FigmaRun
       )), 1]
     end
 
-    pass_threshold = (args["pass_threshold"].nil? ? 8 : args["pass_threshold"]).to_f
+    raw_pass_threshold = args["pass_threshold"].nil? ? 8 : args["pass_threshold"]
+    pass_threshold = RubyFigmaBridge::Metric.percentage({ value: raw_pass_threshold }, :value)
+    unless pass_threshold
+      return [blocked_ctx(st, RubyFigmaBridge::Status.blocked(
+        code: "RUN_THRESHOLD_INVALID",
+        message: "pass_threshold 必须是 0–100 的有限数值: #{raw_pass_threshold.inspect}",
+        next_action: "使用数值 --pass_threshold（严格逐像素可传 0）", evidence: [st_sp]
+      )), 1]
+    end
     status = RubyFigmaBridge::DiffAttribution.build_status(diff, threshold: pass_threshold)
+    if status[:status] == RubyFigmaBridge::Status::BLOCKED
+      return [blocked_ctx(st, status), 1]
+    end
     pass = status[:status] == RubyFigmaBridge::Status::DONE
     top_regions = status[:top_regions] || []
 
@@ -218,7 +229,7 @@ module FigmaRun
 
     url = st.data["url"] || "<url>"
     next_action = if pass
-                    "验收通过，可存档: figma-bridge version \"#{url}\" --title=\"...\" + figma-bridge snapshot \"#{url}\""
+                    "像素阈值通过（非逐像素一致）；先完成截图目检与 fidelity checklist，再执行 figma-bridge version \"#{url}\" --title=\"...\" + figma-bridge snapshot \"#{url}\""
                   else
                     "figma-bridge write \"#{url}\" --recipe=#{draft_path} --dry_run=true"
                   end
@@ -228,9 +239,9 @@ module FigmaRun
     st.update_regions(pass ? [] : top_regions)
     st.set_phase(pass ? "verify" : "fix")
     st.record(command: "run",
-              summary: "diff mismatch #{(diff[:mismatch_pct] || 0).round(2)}% #{pass ? "pass" : "fail"}",
-              metrics: { "mismatch_pct" => diff[:mismatch_pct], "pass" => pass,
-                         "driver" => diff[:driver], "recipe_draft" => draft_path })
+              summary: "diff mismatch #{status[:mismatch_pct].round(2)}% #{pass ? "pass" : "fail"}",
+              metrics: { "mismatch_pct" => status[:mismatch_pct], "pass" => pass,
+                         "driver" => RubyFigmaBridge::Metric.fetch(diff, :driver), "recipe_draft" => draft_path })
 
     result = status.merge(
       next_action: next_action,

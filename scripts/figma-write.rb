@@ -25,7 +25,7 @@ ARGS = {
   "code_file" => "",   # 外部 .js 文件路径，优先于 code
   "recipe" => "",      # ★ Phase 9: 声明式 recipe 文件（.json/.toml），优先于 code/code_file
   "dry_run" => false,  # ★ Phase 9: true 时只编译预览，不写 Figma
-  "with_kit" => false,  # true 时自动前置 RubyFigmaBridge::JS_KIT（字体回退/坐标校正/遮盖文字/变量绑定等久经考验的辅助函数）
+  "with_kit" => false,  # 原生 code 模式是否前置 JS_KIT；recipe 模式为保证可执行会始终注入一次
   "confirm" => false,   # 写操作确认门禁：必须显式 --confirm=true 才执行
   "json" => false       # ★ Phase 10: 输出状态机 JSON 格式
 }
@@ -48,6 +48,7 @@ def main
   code = ARGS["code"].to_s
   code = File.read(ARGS["code_file"]) if ARGS["code_file"].to_s != ""
   code = RubyFigmaBridge::JS_KIT + "\n" + code if ARGS["with_kit"] == true
+  RubyFigmaBridge::Figma.validate_use_figma_code!(code) # connect 前预检最终代码，含 kit
   client = RubyFigmaBridge.connect
   figma = RubyFigmaBridge::Figma.new(client, p.file_key, description: "figma-use 写操作: #{ARGS['description']}")
   result = figma.use_figma(code: code, description: ARGS["description"])
@@ -104,9 +105,9 @@ def main_recipe
       abort "写操作确认门禁：请在用户确认后带 --confirm=true 重跑"
     end
 
-    # Step 5: 编译并写入
-    code = RubyFigmaBridge::Recipe.compile(data)
-    code = RubyFigmaBridge::JS_KIT + "\n" + code if ARGS["with_kit"] == true
+    # Step 5: 编译并写入。recipe 产物依赖 FB 及全局 helper，始终且仅注入一次 JS_KIT。
+    code = RubyFigmaBridge::Recipe.compile_with_kit(data)
+    RubyFigmaBridge::Figma.validate_use_figma_code!(code) # connect 前预检最终代码，含 kit
 
     p = RubyFigmaBridge.parse_figma_url(ARGS["url"])
     client = RubyFigmaBridge.connect

@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## v0.16.6 — Robustness patch from the deep-polish report and pitfalls record
+
+Optimized against the deep-polish report and pitfalls record; patch release from v0.16.5:
+
+- **Lint evidence**: R9 now requires explicit `layoutMode=NONE` plus an ordered flow; missing metadata is counted as `layout_mode_unknown`, never treated as NONE. Truncated XML raises a friendly `ArgumentError`.
+- **Recipe / JS_KIT**: schema v1/v2 remain accepted; `layoutSizing*` validates `FIXED/HUG/FILL` and maps legacy `AUTO` to `HUG`, while axis sizing remains `FIXED/AUTO`. Explicit-null layout/axis sizing fields are rejected, while an omitted layout-sizing axis compiles to JavaScript `null`. Public entry points normalize symbol keys without mutating input, and dry-run preview follows the real reordered execution. Fixed real auto-layout conversion postconditions, read-only `children` reordering through `insertChild`, repeated wrap variable collisions, resize/sizing ordering, and always-on single kit injection. Added path/text/fill/cover helpers with styled-font loading and flow-aware movement guards. Compiled recipes return deduplicated created/mutated/removed node IDs; removed IDs are filtered from active lists, and `cover_text` tracks both its background and replacement text.
+- **Measure**: negative/overflowing bboxes are clipped to the real canvas; fully outside targets retain explicit `skipped[]`, and an all-skipped CLI run exits 1 after emitting JSON. Metadata preserves request order, includes root, and rejects missing IDs/geometry. vips normalizes both images, aligns canvases, and uses index-based temporary filenames. Added the missing `measure` short CLI command.
+- **Connector limit**: `use_figma` enforces 50,000 UTF-8 characters (not bytes), with write/recipe preflight before connection and no silent truncation.
+- **Acceptance integrity**: missing, string, nonfinite, negative, or over-100 diff metrics/thresholds can no longer become `DIFF_PASS` or `pass:true`. BLOCKED runs do not generate drafts or advance session state. String/symbol keys remain supported for valid numeric metrics, and DONE wording now requires visual/fidelity-checklist verification rather than claiming pixel perfection.
+- **Validation consistency**: `SchemaValidator` delegates recipe validation to the canonical recipe validator so the two entry points cannot disagree.
+- **Verification**: Ruby 4.0.9 RSpec — 507 examples, 0 failures; system Ruby 2.6.10 `run_tests.sh` — 109 runs, 702 assertions, 0 failures. Also exercised the actual CLI, Node syntax/behavior mocks, real vips paths, and an isolated gem installation.
+
 ## v0.16.5 — Auto Layout toolchain: bulk measure + recipe ops + lint upgrade
 
 Merged from `feat/v0170-measure` + `feat/v0170-auto-layout-fix` + `feat/v0170-auto-layout-helpers` + `feat/v0170-auto-layout-p2`. Patch-line release despite adding a new script and 5 recipe ops — all are additive, no breaking change to v0.16.4 behavior. Trigger: "评分类色彩" deep-polish report exposed gaps in structural layout ops (Body manual positioning, 3rd-division 1–3px oscillation, Connector-only `counterAxisAlignItems=CENTER` workaround).

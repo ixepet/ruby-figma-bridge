@@ -3,6 +3,7 @@
 # 把「看一眼知道哪不对」的直觉变成可执行诊断。
 
 require "json"
+require_relative "metric"
 
 module RubyFigmaBridge
   module DiffAttribution
@@ -78,8 +79,9 @@ module RubyFigmaBridge
           }
         end
       else
-        # 没有区域信息时，基于整体 mismatch 给出通用归因
-        pct = diff_result[:mismatch_pct] || 0
+        # 没有区域信息时，基于整体 mismatch 给出通用归因；非法指标不得默认成 0。
+        pct = Metric.percentage(diff_result, :mismatch_pct)
+        raise ArgumentError, "mismatch_pct 必须是 0–100 的有限数值" unless pct
         if pct > threshold
           regions << {
             rank: 1,
@@ -124,30 +126,69 @@ module RubyFigmaBridge
       }
     end
 
-    # 生成带归因的 diff 状态响应
-    def self.build_status(diff_result, threshold: 8)
-      pct = diff_result[:mismatch_pct] || 0
-      top_regions = analyze(diff_result, threshold: threshold)
+    def self.caveats_for(diff_result, threshold)
+      metric = Metric.fetch(diff_result, :metric) || "unknown"
+      driver = Metric.fetch(diff_result, :driver) || "unknown"
+      caveats = ["指标口径：metric=#{metric}、threshold=#{threshold}、driver=#{driver}；阈值比较不等于逐像素一致"]
+      resize = Metric.fetch(diff_result, :resize)
+      if resize.respond_to?(:key?) && (resize[:needed] || resize["needed"])
+        caveats << "图像发生过缩放/画布对齐，边缘指标含插值影响"
+      end
+      aa = Metric.number(diff_result, :aa_pixels_ignored)
+      caveats << "已忽略 #{aa} 个抗锯齿像素" if aa && aa.positive?
+      caveats << "压缩参考图的单点颜色不应直接当作设计 token"
+      caveats
+    end
 
-      if pct <= threshold
+    # 生成带归因的 diff 状态响应。缺失/非法指标必须 BLOCKED，不能默认成 0 后通过。
+    def self.build_status(diff_result, threshold: 8)
+      pct = Metric.percentage(diff_result, :mismatch_pct)
+      unless pct
+        return Status.blocked(
+          code: "DIFF_METRIC_INVALID",
+          message: "mismatch_pct 必须是 0–100 的有限数值，拒绝生成通过结论",
+          next_action: "重新执行 diff，并检查 driver 返回的完整结果",
+          evidence: [Metric.fetch(diff_result, :diff_image)].compact,
+          mismatch_pct: nil
+        )
+      end
+      threshold_value = Metric.percentage({ value: threshold }, :value)
+      unless threshold_value
+        return Status.blocked(
+          code: "DIFF_THRESHOLD_INVALID",
+          message: "diff threshold 必须是 0–100 的有限数值: #{threshold.inspect}",
+          next_action: "使用数值 --pass_threshold（严格逐像素可传 0）",
+          evidence: [Metric.fetch(diff_result, :diff_image)].compact,
+          mismatch_pct: pct
+        )
+      end
+      top_regions = analyze(diff_result, threshold: threshold_value)
+      caveats = caveats_for(diff_result, threshold_value)
+      diff_image = Metric.fetch(diff_result, :diff_image)
+
+      if pct <= threshold_value
         Status.done(
           code: "DIFF_PASS",
-          message: "像素 diff 通过（mismatch #{pct.round(2)}% <= 阈值 #{threshold}%）",
-          evidence: [diff_result[:diff_image]].compact,
+          message: "像素指标处于阈值内（mismatch #{pct.round(2)}% <= #{threshold_value}%；非逐像素一致）",
+          next_action: "完成截图目检与 fidelity checklist 验收后再存档",
+          evidence: [diff_image].compact,
           mismatch_pct: pct,
-          top_regions: top_regions
+          threshold: threshold_value,
+          top_regions: top_regions,
+          caveats: caveats
         )
       else
         Status.needs_fix(
           code: "DIFF_THRESHOLD_EXCEEDED",
-          message: "像素 diff 超阈值（mismatch #{pct.round(2)}% > #{threshold}%）",
+          message: "像素 diff 超阈值（mismatch #{pct.round(2)}% > #{threshold_value}%）",
           next_action: top_regions.any? && top_regions[0][:suggested_recipe] ?
             "run figma-bridge write --recipe=fix.json --dry_run=true" :
-            "review diff heatmap: #{diff_result[:diff_image]}",
-          evidence: [diff_result[:diff_image]].compact,
+            "review diff heatmap: #{diff_image}",
+          evidence: [diff_image].compact,
           mismatch_pct: pct,
-          threshold: threshold,
-          top_regions: top_regions
+          threshold: threshold_value,
+          top_regions: top_regions,
+          caveats: caveats
         )
       end
     end

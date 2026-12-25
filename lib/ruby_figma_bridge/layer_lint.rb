@@ -13,7 +13,8 @@
 #   R6 toast-last    warn  toast 节点必须位于父容器最后 2 个子节点内（浮层最高 z 序）
 #   R7 root-text     info  文本直接挂在画布根下（未分组）
 #   R8 empty-frame   info  空帧（无子节点）
-#   R9 auto-layout   info  结构化容器（3+ 同类型子节点且对齐）建议使用 auto layout（官方最佳实践）
+#   R9 auto-layout   warn  仅在明确 layoutMode=NONE 且子节点沿主轴递增时建议 auto layout；缺失属性不误报
+#   R9b/R9c          warn/info 负间距与冗余 auto-layout wrapper 检查
 #   R10 group-vs-frame info  group 节点承载布局职责时建议改用 frame（官方：group 无 layout/fills/effects）
 # strict: true 时 warn 升级为 error（CI 门禁）。隐藏节点（hidden=true）不参与体检。
 
@@ -52,13 +53,19 @@ module RubyFigmaBridge
         false
       end
 
-      # Auto Layout 便捷方法（基于 raw_attributes，metadata XML 里 Connector 通道已注入这些属性）
+      # Auto Layout 便捷方法（基于 raw_attributes；仅在 metadata 提供这些属性时可用）
       def layout_mode
         raw_attributes && raw_attributes["layoutMode"]
       end
 
       def has_auto_layout?
         layout_mode && layout_mode != "NONE"
+      end
+
+      # metadata 可能来自不含 layoutMode 的离线 XML。未知不等于 NONE，
+      # 不能据此断言节点「未使用 Auto Layout」。
+      def layout_mode_known?
+        !raw_attributes.nil? && raw_attributes.key?("layoutMode")
       end
 
       def item_spacing
@@ -83,8 +90,7 @@ module RubyFigmaBridge
       "R6" => "toast-last（toast 置顶）",
       "R7" => "root-text（根下文本分组）",
       "R8" => "empty-frame（空帧）",
-      "R9" => "auto-layout（结构化容器应为 auto layout）",
-      "R9a" => "frames-without-auto-layout（有布局职责但未启用 auto layout）",
+      "R9" => "auto-layout（显式 NONE 且呈流式排列的容器）",
       "R9b" => "negative-auto-layout-gap（auto layout 间距为负）",
       "R9c" => "leftover-frames（auto layout 内不必要的嵌套 auto layout）",
       "R10" => "group-vs-frame（group 承载布局职责应改用 frame）"
@@ -118,6 +124,8 @@ module RubyFigmaBridge
         doc = REXML::Document.new(xml)
         raise ArgumentError, "XML 根节点为空" unless doc.root
         build_node(doc.root, nil)
+      rescue REXML::ParseException => e
+        raise ArgumentError, "metadata XML 解析失败，文件可能被截断或不是完整的 get_metadata 输出：#{e.message}"
       end
 
       def build_node(el, parent)
@@ -133,7 +141,7 @@ module RubyFigmaBridge
         n.parent = parent
         n.children = []
         # 保留 XML 全部原始属性（layoutMode / itemSpacing / paddingTop / primaryAxisAlignItems 等）
-        # Auto Layout 专项规则（R9a/R9b/R9c）需要读这些
+        # Auto Layout 专项规则（R9/R9b/R9c）需要读这些
         attrs = {}
         el.attributes.each { |k, v| attrs[k] = v }
         n.raw_attributes = attrs
@@ -165,9 +173,12 @@ module RubyFigmaBridge
         all = [root]
         root.each_descendant { |n| all << n }
 
-        stats = { nodes: all.length, frames: 0, texts: 0, default_names: 0, addressable: 0 }
+        stats = { nodes: all.length, frames: 0, texts: 0, default_names: 0, addressable: 0, layout_mode_unknown: 0 }
         all.each do |n|
-          stats[:frames] += 1 if n.type == "frame"
+          if n.type == "frame"
+            stats[:frames] += 1
+            stats[:layout_mode_unknown] += 1 unless n.layout_mode_known?
+          end
           stats[:texts] += 1 if n.type == "text"
           if default_name?(n.name)
             stats[:default_names] += 1
@@ -291,14 +302,14 @@ module RubyFigmaBridge
         end
       end
 
-      # R9：结构化容器应为 auto layout（v0.11.0 新增，v0.17.0 从 info 升 warn）
-      # 官方文档：Figma MCP Rule 12a — 有结构关系的子节点一定要 createAutoLayout
-      # 启发式：frame 有 3+ 个同类型子节点且对齐 → warn 建议转 auto layout
-      # 如果 metadata XML 已含 layoutMode 属性且该 frame 已是 auto layout → 跳过（不需要建议）
+      # R9：显式 layoutMode=NONE 的结构化容器建议使用 auto layout。
+      # 官方文档：Figma MCP Rule 12a — 有结构关系的子节点优先 createAutoLayout。
+      # 重要边界：离线 metadata 可能没有 layoutMode。「未知」不能当作「NONE」，
+      # 否则会把已经使用 Auto Layout 的节点误报为 warn（实战报告中的 R9 假阳性）。
       def check_auto_layout_suggestion(container, issues)
         return unless container.type == "frame"
-        # 已是 auto layout 的 frame 跳过——我们用 R9b/R9c 管 auto layout 的质量问题
-        return if container.has_auto_layout?
+        return unless container.layout_mode_known?
+        return unless container.layout_mode == "NONE"
         children = container.children
         return if children.length < 3
 
@@ -309,26 +320,20 @@ module RubyFigmaBridge
         types = children.map(&:type).uniq
         return unless types.length == 1
 
-        # 检查是否在 x 或 y 方向对齐（允许 2px 误差）
         xs = children.map(&:x)
         ys = children.map(&:y)
-        x_aligned = (xs.max - xs.min) <= 2
-        y_aligned = (ys.max - ys.min) <= 2
-
-        # 否则检查规律排列
-        if !x_aligned && !y_aligned
-          return unless children.length >= 3
-          vertical = xs.uniq.length == 1 && ys.each_cons(2).all? { |a, b| b > a }
-          horizontal = ys.uniq.length == 1 && xs.each_cons(2).all? { |a, b| b > a }
-          return unless vertical || horizontal
-        end
+        # 只接受真正的流式排列：主轴必须严格递增；仅仅 x 相同或 y 相同
+        # 不能证明存在布局职责（也可能是重叠、绝对定位或乱序图层）。
+        vertical = (xs.max - xs.min) <= 2 && ys.each_cons(2).all? { |a, b| b > a }
+        horizontal = (ys.max - ys.min) <= 2 && xs.each_cons(2).all? { |a, b| b > a }
+        return unless vertical || horizontal
 
         add_issue(issues, "R9", "warn", container,
-          "容器「#{truncate(container.name)}」有 #{children.length} 个同类型子节点且对齐排列，" \
+          "容器「#{truncate(container.name)}」明确为 layoutMode=NONE，且有 #{children.length} 个同类型子节点沿主轴递增排列，" \
           "建议使用 auto layout（官方 MCP Rule 12a：布局容器优先 createAutoLayout）")
       end
 
-      # R9a：frame 已有 auto layout 但 itemSpacing 为负（figma-bridge 实战坑位）
+      # R9b：frame 已有 auto layout 但 itemSpacing 为负（figma-bridge 实战坑位）
       # 负间距视觉上是重叠，会导致 lint 说"间距为 0 但子节点互相遮盖"这种矛盾描述
       def check_negative_auto_layout_gap(frame, issues)
         return unless frame.type == "frame"
@@ -389,6 +394,9 @@ module RubyFigmaBridge
         lines << ""
         lines << "- 根节点：`#{report[:root].id}` #{report[:root].name}（#{report[:root].type}）"
         lines << "- 节点统计：共 #{stats[:nodes]} 个（帧 #{stats[:frames]} / 文本 #{stats[:texts]}），可寻址命名 #{stats[:addressable]} 个（#{ratio}%），默认名 #{stats[:default_names]} 个"
+        if stats[:layout_mode_unknown].to_i.positive?
+          lines << "- Auto Layout 元数据：#{stats[:layout_mode_unknown]} 个 frame 缺少 `layoutMode`；R9 不将其误判为 `NONE`，请结合线上结构审计"
+        end
         lines << "- 模式：#{report[:strict] ? "strict（warn 升级为 error）" : "标准"}"
         counts = issues.group_by { |i| i.severity }
         lines << "- 问题汇总：error #{counts["error"].to_a.length} / warn #{counts["warn"].to_a.length} / info #{counts["info"].to_a.length}"

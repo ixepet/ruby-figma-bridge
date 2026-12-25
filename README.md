@@ -158,7 +158,7 @@ figma-bridge/
 │       ├── util.rb                 # Extract base64 from MCP responses / collect download URLs / download_file (redirect-following, dir sandbox)
 │       ├── design_format.rb        # ★ Token-lean design-data output (json/yaml/tree; CSS-aligned keys, globalVars dedup) — borrowed from Framelink
 │       ├── fidelity.rb             # ★ Fidelity rule checklist FIDELITY_CHECKLIST (official skill + Codex workflow + distilled from v1-v4 hands-on practice)
-│       ├── layer_lint.rb           # ★ Layer organization lint engine (rules R1-R8; executable form of docs/layer-organization.md)
+│       ├── layer_lint.rb           # ★ Layer organization lint engine (rules R1-R10; executable form of docs/layer-organization.md)
 │       ├── session_diff.rb         # ★ Session snapshot diff engine (detects human modifications; core of figma-sync)
 │       ├── pixel_diff.rb           # ★ Pixel-diff compatibility facade (dual drivers: auto/vips/chunky_png)
 │       ├── batch_diff.rb           # ★ Directory-level batch comparison + HTML/JSON reports + baseline update (reg-cli style)
@@ -194,7 +194,7 @@ figma-bridge/
 │   ├── figma-state.rb              # ★ Orchestration external memory: where am I / what's next (--init/--phase/--reset/--distill)
 │   ├── figma-run.rb                # ★ One-shot round pipeline: diff → attribution → recipe draft → auto phase advance (writes still gated by --confirm)
 │   ├── figma-verify.rb             # ★ Fidelity acceptance pipeline: multi-breakpoint screenshots + per-breakpoint diff + markdown acceptance report
-│   ├── figma-lint.rb               # ★ Layer organization lint: rules R1-R8 check the structure tree, markdown report, exit code 1 on error (CI gate)
+│   ├── figma-lint.rb               # ★ Layer organization lint: rules R1-R10 check the structure tree, markdown report, exit code 1 on error (CI gate)
 │   ├── figma-snapshot.rb           # ★ End-of-round snapshot: metadata + timestamp + git commit → docs/snapshots/
 │   └── figma-sync.rb               # ★ Start-of-round comparison: outputs a "Human Modification Report", --deep deep-thinking switch, enforced safety protocol (never overwrite user modifications)
 ├── test/                           # minitest: 10 files, 103 runs
@@ -268,6 +268,7 @@ desktop app quits or the file closes).
 ./bin/ruby-figma-bridge brief "...?node-id=1-2" --out_dir=brief-out   # ★ Design brief
 ./bin/ruby-figma-bridge lint "...?node-id=1-2" --out=lint.md          # Layer organization lint
 ./bin/ruby-figma-bridge diff --design=a.png --render=b.png --out=diff.png  # Pixel diff (auto dual drivers; --driver/--max-pixels available)
+./bin/ruby-figma-bridge measure --design=a.png --render=b.png --targets_file=targets.json --json=true  # Batch bbox measurement
 ./bin/ruby-figma-bridge write "..." --code_file=fix.js --with_kit=1 --confirm=true  # Write operation (confirmation gate)
 ./bin/ruby-figma-bridge version "..." --title="v2" --description="..."  # Save a version
 ./bin/ruby-figma-bridge snapshot "...?node-id=1-2"                     # End-of-round snapshot
@@ -312,11 +313,21 @@ Commands without a short-name mapping (e.g. `figma-pages`, `figma-tokens`) can s
 ```
 **2.6 Layer organization lint** (the executable form of the `docs/layer-organization.md` spec, added in v0.5):
 ```bash
-./bin/ruby-figma-bridge lint "...?node-id=809-2" --out=lint.md     # Lint the structure tree over MCP (R1-R8)
+./bin/ruby-figma-bridge lint "...?node-id=809-2" --out=lint.md     # Lint the structure tree over MCP (R1-R10)
 ./bin/ruby-figma-bridge lint --file=meta.xml --out=lint.md         # Offline mode: lint a saved metadata XML
 ./bin/ruby-figma-bridge lint --file=meta.xml --strict=true         # CI gate: warnings escalated to errors, exit code 1 on any error
 # Dogfood report: docs/lint/lint-report-809-2.md
 ```
+**2.6.1 Batch measure and write preflight** (v0.16.6 robustness patch):
+```bash
+./bin/ruby-figma-bridge measure --design=design.png --render=render.png \
+  --targets_json='[{"name":"icon","x":0,"y":0,"w":32,"h":32}]' --json=true
+```
+- `measure` clips partial bboxes to the canvas and retains `requested_bbox` / `clipped`; fully outside targets are listed in `skipped[]`. If every target is outside, JSON is still emitted but the command exits 1.
+- Metadata targets preserve request order, include the root, and fail on missing IDs/geometry. Rotation is rejected only when metadata actually contains a nonzero `rotation`; if the connector omits that attribute, use `--targets_json` with a measured AABB instead of assuming the node is unrotated.
+- Recipe schema v1/v2 remain supported. `layoutSizingHorizontal/Vertical` use `FIXED/HUG/FILL`; legacy `AUTO` is accepted only as an alias for `HUG`. `primaryAxisSizingMode/counterAxisSizingMode` separately use `FIXED/AUTO`.
+- `use_figma` rejects code over 50,000 UTF-8 characters before connecting; it never truncates silently. Invalid, nonfinite, or out-of-range diff metrics produce `BLOCKED`, and threshold passage is not a claim of pixel-perfect fidelity—visual and fidelity-checklist review is still required.
+
 **2.7 Session snapshot & sync** (v0.6, human-AI collaboration safety model, SOP section 8):
 ```bash
 ./bin/ruby-figma-bridge snapshot "...?node-id=809-2"                 # End of round: save a snapshot to docs/snapshots/
@@ -329,7 +340,7 @@ The standard SOP lives in `docs/sop.md` (v0.5: pre-work sampling gate + layer or
 **3. Tests** (two suites in parallel):
 ```bash
 ./run_tests.sh    # minitest suite (system Ruby 2.6.10): 10 files, all green
-./run_specs.sh    # RSpec suite (rbenv Ruby 4.0.9): 25 spec files, 452 examples, all green
+./run_specs.sh    # RSpec suite (rbenv Ruby 4.0.9)
 ```
 - **minitest** (`test/`): runs on the system Ruby 2.6.10, covering config, pixel diff, script integrity, MCP end-to-end flows, etc.
 - **RSpec** (`spec/`): runs on rbenv Ruby 4.0.9 (RSpec 3.13), covering args/figma_url/layer_lint/session_diff/mcp_client/pixel_diff/config plus the image_diff driver suites (selector / vips / chunky_png / consistency); vips-only examples skip when vips is unavailable, chunky examples skip when the gem is missing
@@ -581,7 +592,7 @@ figma-bridge/
 │       ├── util.rb                 # 从 MCP 返回捞 base64 / 收集下载 URL / download_file（跟随重定向+目录沙箱）
 │       ├── design_format.rb        # ★ 省 token 设计数据输出（json/yaml/tree；CSS 对齐属性名 + globalVars 去重，借鉴 Framelink）
 │       ├── fidelity.rb             # ★还原度规则清单 FIDELITY_CHECKLIST（官方 skill + Codex 工作流 + v1-v4 实战蒸馏）
-│       ├── layer_lint.rb           # ★图层组织体检引擎（R1-R8 规则，docs/layer-organization.md 的可执行化）
+│       ├── layer_lint.rb           # ★图层组织体检引擎（R1-R10 规则，docs/layer-organization.md 的可执行化）
 │       ├── session_diff.rb         # ★会话快照差异引擎（人类修改检测，figma-sync 的核心）
 │       ├── pixel_diff.rb           # ★像素 diff 兼容门面（双驱动 auto/vips/chunky_png）
 │       ├── batch_diff.rb           # ★目录级批量比对 + HTML/JSON 报告 + 基线更新（借鉴 reg-cli）
@@ -617,7 +628,7 @@ figma-bridge/
 │   ├── figma-state.rb              # ★编排外挂记忆：我在哪/下一步干什么（--init/--phase/--reset/--distill）
 │   ├── figma-run.rb                # ★一轮式流水线：diff→归因→recipe 草案→阶段自动推进（写操作仍过 --confirm 门禁）
 │   ├── figma-verify.rb             # ★还原度验收流水线：多断点截图 + 逐个 diff + markdown 验收报告
-│   ├── figma-lint.rb               # ★图层组织体检：R1-R8 规则检查结构树，markdown 报告，error 时退出码 1（CI 门禁）
+│   ├── figma-lint.rb               # ★图层组织体检：R1-R10 规则检查结构树，markdown 报告，error 时退出码 1（CI 门禁）
 │   ├── figma-snapshot.rb           # ★轮末快照：metadata + 时间戳 + git commit → docs/snapshots/
 │   └── figma-sync.rb               # ★轮初对照：输出«人类修改报告»，--deep 深思考开关，强制安全协议（永不覆盖用户修改）
 ├── test/                           # minitest：10 个文件，103 runs
@@ -686,6 +697,7 @@ Token 卫生：令牌放 `chmod 600` 的文件（如 `~/.config/ruby-figma-bridg
 ./bin/ruby-figma-bridge brief "...?node-id=1-2" --out_dir=brief-out   # ★设计 brief
 ./bin/ruby-figma-bridge lint "...?node-id=1-2" --out=lint.md          # 图层体检
 ./bin/ruby-figma-bridge diff --design=a.png --render=b.png --out=diff.png  # 像素 diff（auto 双驱动，可 --driver/--max-pixels）
+./bin/ruby-figma-bridge measure --design=a.png --render=b.png --targets_file=targets.json --json=true  # 批量 bbox 区域测量
 ./bin/ruby-figma-bridge write "..." --code_file=fix.js --with_kit=1 --confirm=true  # 写操作（确认门禁）
 ./bin/ruby-figma-bridge version "..." --title="v2" --description="..."  # 存档
 ./bin/ruby-figma-bridge snapshot "...?node-id=1-2"                     # 轮末快照
@@ -730,11 +742,21 @@ ruby bin/figma figma-doctor --ping=true
 ```
 **2.6 图层组织体检**（`docs/layer-organization.md` 规范的可执行化，v0.5 新增）：
 ```bash
-./bin/ruby-figma-bridge lint "...?node-id=809-2" --out=lint.md     # 连 MCP 体检结构树（R1-R8）
+./bin/ruby-figma-bridge lint "...?node-id=809-2" --out=lint.md     # 连 MCP 体检结构树（R1-R10）
 ./bin/ruby-figma-bridge lint --file=meta.xml --out=lint.md         # 离线模式：体检已保存的 metadata XML
 ./bin/ruby-figma-bridge lint --file=meta.xml --strict=true         # CI 门禁：warn 升级 error，有 error 退出码 1
 # 犬食报告见 docs/lint/lint-report-809-2.md
 ```
+**2.6.1 批量测量与写入预检**（v0.16.6 稳定性补丁）：
+```bash
+./bin/ruby-figma-bridge measure --design=design.png --render=render.png \
+  --targets_json='[{"name":"icon","x":0,"y":0,"w":32,"h":32}]' --json=true
+```
+- `measure` 会把部分越界 bbox 裁到画布内，并保留 `requested_bbox`／`clipped`；完全越界目标明确进入 `skipped[]`。若所有目标都不可测量，仍输出 JSON，但命令退出 1。
+- metadata 目标保持请求顺序、支持根节点，缺失 ID／几何字段直接报错。只有 metadata 实际包含非零 `rotation` 时才会拒绝旋转节点；若 Connector 省略该属性，不能据此假定节点未旋转，应改用 `--targets_json` 传入实测 AABB。
+- Recipe schema v1／v2 继续兼容。`layoutSizingHorizontal/Vertical` 使用 `FIXED/HUG/FILL`，旧值 `AUTO` 仅作为 `HUG` 的别名；`primaryAxisSizingMode/counterAxisSizingMode` 则独立使用 `FIXED/AUTO`。
+- `use_figma` 在连接前拒绝超过 50,000 个 UTF-8 字符的代码，不静默截断。非法、非有限或超出 0–100 的 diff 指标会得到 `BLOCKED`；阈值通过不代表逐像素一致，仍须完成截图目检与 fidelity checklist。
+
 **2.7 会话快照与同步**（v0.6，人机协作安全模型，SOP 第 8 节）：
 ```bash
 ./bin/ruby-figma-bridge snapshot "...?node-id=809-2"                 # 轮末：存快照到 docs/snapshots/
@@ -747,7 +769,7 @@ ruby bin/figma figma-doctor --ping=true
 **3. 测试**（双套件并行）：
 ```bash
 ./run_tests.sh    # minitest 套件（系统 Ruby 2.6.10）：10 个文件全绿
-./run_specs.sh    # RSpec 套件（rbenv Ruby 4.0.9）：25 个 spec 文件，452 examples 全绿
+./run_specs.sh    # RSpec 套件（rbenv Ruby 4.0.9）
 ```
 - **minitest**（`test/`）：在系统 Ruby 2.6.10 上运行，覆盖配置、像素 diff、脚本完整性、MCP 端到端等
 - **RSpec**（`spec/`）：在 rbenv Ruby 4.0.9 上运行（RSpec 3.13），覆盖 args/figma_url/layer_lint/session_diff/mcp_client/pixel_diff/config 与 image_diff 驱动套件（selector/vips/chunky/一致性）；无 vips 时 vips 用例自动 skip，无 chunky_png gem 时 chunky 用例自动 skip

@@ -1,15 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "recipe-v1.json",
-  "title": "figma-bridge Recipe v1",
-  "description": "声明式 Figma 修改recipe。模型只填 recipe，编译器负责 JS_KIT 编译。",
+  "title": "figma-bridge Recipe v1/v2",
+  "description": "声明式 Figma 修改 recipe。模型只填 recipe，编译器负责 JS_KIT 编译；v1/v2 向后兼容。",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "ops"],
   "properties": {
     "schema_version": {
-      "const": "1",
-      "description": "Schema 版本号。新增可选字段兼容，破坏性变更升 major。"
+      "enum": ["1", "2"],
+      "description": "Schema 版本号。v1/v2 均受支持；新增可选字段保持兼容，破坏性变更升 major。"
     },
     "ops": {
       "type": "array",
@@ -17,7 +17,14 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["op", "target"],
+        "required": ["op"],
+        "allOf": [
+          {
+            "if": { "properties": { "op": { "enum": ["wrap_in_frame"] } } },
+            "then": { "required": ["targets"] },
+            "else": { "required": ["target"] }
+          }
+        ],
         "properties": {
           "op": {
             "enum": ["set_text", "set_fill", "move", "resize", "cover_text", "clear_text", "clear_fill", "set_auto_layout", "set_padding", "set_item_spacing", "remove_node", "flag_manual", "convert_to_auto_layout", "wrap_in_frame", "reparent", "reorder_children", "set_sizing"],
@@ -112,24 +119,39 @@
             "description": "reparent 的目标父节点路径"
           },
           "position": {
-            "enum": ["first", "last"],
-            "description": "reparent 的子节点位置（可选，默认 last）"
+            "oneOf": [
+              { "enum": ["first", "last"] },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["x"],
+                "properties": {
+                  "x": { "type": "number", "description": "canvas 绝对坐标 x" },
+                  "y": { "type": "number", "description": "canvas 绝对坐标 y；缺省时保持原 y" }
+                }
+              }
+            ],
+            "description": "reparent 的子节点顺序，或 canvas 绝对坐标（可选，默认 last）"
           },
           "axis": {
             "enum": ["x", "y", "center_x", "center_y"],
             "description": "reorder_children 的排序轴"
           },
           "horizontal": {
-            "enum": ["AUTO", "FIXED"],
-            "description": "set_sizing 的水平 sizing（AUTO=HUG）"
+            "enum": ["FIXED", "HUG", "FILL", "AUTO"],
+            "description": "set_sizing 的水平 layoutSizing；AUTO 仅为旧 recipe 兼容别名，编译时映射为 HUG"
           },
           "vertical": {
-            "enum": ["AUTO", "FIXED"],
-            "description": "set_sizing 的垂直 sizing（AUTO=HUG）"
+            "enum": ["FIXED", "HUG", "FILL", "AUTO"],
+            "description": "set_sizing 的垂直 layoutSizing；AUTO 仅为旧 recipe 兼容别名，编译时映射为 HUG"
           },
           "reason": {
             "type": "string",
             "description": "flag_manual 的人工处理原因 / remove_node 的删除原因"
+          },
+          "bbox": {
+            "type": ["string", "null"],
+            "description": "flag_manual 的像素区域证据（字符串或 null）"
           }
         }
       }

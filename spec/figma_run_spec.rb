@@ -207,7 +207,7 @@ RSpec.describe "figma-run 命令 (scripts/figma-run.rb)" do
   end
 
   describe "pass 分支（注入假 diff：mismatch 低于验收线）" do
-    it "输出 DONE + 退出码 0 + phase 推进 verify + next_action 指向 version 存档" do
+    it "输出 DONE + 退出码 0 + phase 推进 verify，但明确要求先完成视觉与 checklist 验收" do
       init_session
       out_dir = File.join(@tmp, "rounds", "ok")
       status, code = FigmaRun.pipeline(
@@ -217,7 +217,8 @@ RSpec.describe "figma-run 命令 (scripts/figma-run.rb)" do
       expect(status[:status]).to eq("DONE")
       expect(status[:code]).to eq("DIFF_PASS")
       expect(code).to eq(0)
-      expect(status[:next_action]).to include("验收通过，可存档")
+      expect(status[:next_action]).to include("像素阈值通过（非逐像素一致）")
+      expect(status[:next_action]).to include("fidelity checklist")
       expect(status[:next_action]).to include("figma-bridge version")
       d = RubyFigmaBridge::SessionState.load(sp).data
       expect(d["phase"]).to eq("verify")
@@ -225,6 +226,23 @@ RSpec.describe "figma-run 命令 (scripts/figma-run.rb)" do
       expect(d["open_regions"]).to eq([])
       # pass 时草案为空 ops（仍可 dry_run）
       expect(JSON.parse(File.read(File.join(out_dir, "recipe-draft.json")))["ops"]).to eq([])
+    end
+
+    it "非法 diff 指标 → BLOCKED，不生成草案、不推进 phase、不写通过状态" do
+      init_session
+      out_dir = File.join(@tmp, "rounds", "invalid")
+      status, code = FigmaRun.pipeline(
+        { "session" => sp, "render" => @render, "design" => @design, "out_dir" => out_dir },
+        differ: ->(**_kw) { { "mismatch_pct" => "0.0", "driver" => "chunky_png" } }
+      )
+      expect(status[:status]).to eq("BLOCKED")
+      expect(status[:code]).to eq("DIFF_METRIC_INVALID")
+      expect(code).to eq(1)
+      expect(File.exist?(File.join(out_dir, "recipe-draft.json"))).to be(false)
+      data = RubyFigmaBridge::SessionState.load(sp).data
+      expect(data["phase"]).to eq("brief")
+      expect(data["rounds"]).to eq([])
+      expect(data["last_diff"]).to be_nil
     end
 
     it "diff 执行异常 → BLOCKED RUN_DIFF_ERROR 退出码 1" do

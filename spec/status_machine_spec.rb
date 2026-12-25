@@ -346,6 +346,39 @@ RSpec.describe "Phase 10+ 新模块" do
       expect(result[:code]).to eq("DIFF_PASS")
     end
 
+    it "accepts finite numeric metrics with string keys and carries non-pixel-perfect caveats" do
+      result = described_class.build_status({ "mismatch_pct" => 0.5, "metric" => "bandmean", "driver" => "chunky_png" }, threshold: 8)
+      expect(result[:status]).to eq("DONE")
+      expect(result[:mismatch_pct]).to eq(0.5)
+      expect(result[:caveats].join("\n")).to include("不等于逐像素一致")
+      expect(result[:next_action]).to include("fidelity checklist")
+    end
+
+    it "blocks missing, nonnumeric, nonfinite and out-of-range metrics instead of defaulting to zero" do
+      invalid = [
+        {},
+        { mismatch_pct: nil },
+        { "mismatch_pct" => "15.0" },
+        { mismatch_pct: Float::NAN },
+        { mismatch_pct: Float::INFINITY },
+        { mismatch_pct: -0.01 },
+        { mismatch_pct: 100.01 }
+      ]
+      invalid.each do |diff_result|
+        result = described_class.build_status(diff_result, threshold: 8)
+        expect(result[:status]).to eq("BLOCKED"), diff_result.inspect
+        expect(result[:code]).to eq("DIFF_METRIC_INVALID")
+      end
+    end
+
+    it "blocks an invalid threshold" do
+      ["not-a-number", -0.01, 100.01, Float::NAN].each do |threshold|
+        result = described_class.build_status({ mismatch_pct: 1.0 }, threshold: threshold)
+        expect(result[:status]).to eq("BLOCKED")
+        expect(result[:code]).to eq("DIFF_THRESHOLD_INVALID")
+      end
+    end
+
     it "builds NEEDS_FIX status when over threshold" do
       diff_result = { mismatch_pct: 15.0, diff_image: "diff.png" }
       result = described_class.build_status(diff_result, threshold: 8)

@@ -4,6 +4,7 @@
 # 校验失败返回 {error: {code, field, rule, message}} 格式。
 
 require "json"
+require_relative "recipe"
 
 module RubyFigmaBridge
   module SchemaValidator
@@ -22,6 +23,9 @@ module RubyFigmaBridge
     # 返回 [] 表示通过，否则返回错误数组 [{field, rule, message}]
     def self.validate(data, schema_name)
       schema = load_schema(schema_name)
+      # recipe 有逐 op 的语义规则（targets/position/sizing 等），通用简化器无法完整表达。
+      # 两个入口统一走 canonical validator，避免“一个接受、另一个拒绝”。
+      return Recipe.validate_schema(data) if schema["$id"] == "recipe-v1.json"
 
       # 优先使用 json_schemer
       if json_schemer_available?

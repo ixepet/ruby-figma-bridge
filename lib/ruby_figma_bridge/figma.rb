@@ -88,6 +88,17 @@ module RubyFigmaBridge
       send_code_to_figma create_branch save_file_version send_feedback
     ].freeze
 
+    MAX_USE_FIGMA_CODE_LENGTH = 50_000 # Connector schema 的 maxLength 按 UTF-8 字符数计，不是字节数
+
+    def self.validate_use_figma_code!(code, limit: MAX_USE_FIGMA_CODE_LENGTH)
+      text = code.to_s
+      length = text.length
+      if length > limit
+        raise McpError, "use_figma code 长度 #{length} 超过 Connector 上限 #{limit} 个字符；请拆分 recipe/代码，禁止静默截断"
+      end
+      text
+    end
+
     attr_reader :file_key, :session_id
 
     def initialize(client, file_key, description: "figma-bridge 任务")
@@ -203,7 +214,8 @@ module RubyFigmaBridge
              "clientLanguages" => "typescript", "clientFrameworks" => "react")
     end
 
-    def use_figma(code:, description:)
+    def use_figma(code:, description:, code_limit: MAX_USE_FIGMA_CODE_LENGTH)
+      code = self.class.validate_use_figma_code!(code, limit: code_limit)
       call("use_figma", "fileKey" => @file_key, "code" => code, "description" => description)
     end
 

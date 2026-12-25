@@ -7,6 +7,7 @@
 #   brief    → figma-brief.rb      设计 brief 生成
 #   lint     → figma-lint.rb       图层组织体检
 #   diff     → figma-diff.rb       像素 diff
+#   measure  → figma-measure.rb    批量 bbox 区域像素测量
 #   write    → figma-write.rb      写操作（需 --confirm=true）
 #   version  → figma-version.rb    Figma 版本存档
 #   snapshot → figma-snapshot.rb   会话快照
@@ -29,6 +30,7 @@ module RubyFigmaBridge
       "brief"    => "figma-brief",
       "lint"     => "figma-lint",
       "diff"     => "figma-diff",
+      "measure"  => "figma-measure",
       "write"    => "figma-write",
       "version"  => "figma-version",
       "snapshot" => "figma-snapshot",
@@ -140,8 +142,9 @@ module RubyFigmaBridge
       puts "  doctor     环境自检（ruby/toml-rb/vips/config/MCP 握手）"
       puts "  fetch      Figma REST API 直读（PAT 即可，不占 MCP 额度，任何套餐可用）"
       puts "  brief      生成设计 brief（design_context + tokens + screenshot）"
-      puts "  lint       图层组织体检（R1-R8 规则）"
+      puts "  lint       图层组织体检（R1-R10 规则）"
       puts "  diff       像素级对比（design vs render）"
+      puts "  measure    批量 bbox 区域像素测量（支持 metadata XML 目标）"
       puts "  write      写操作（需 --confirm=true 确认门禁）"
       puts "  version    Figma 版本存档"
       puts "  snapshot   会话快照（轮末保存 metadata）"

@@ -9,6 +9,9 @@ module RubyFigmaBridge
       NL: String.fromCharCode(10), // 多行文字别用 "\n"，外层模板会提前转义（debug log 失败3）
       // 仅支持 #RGB / #RRGGBB（不含 alpha）；3 位自动展开为 6 位
       hex(h) {
+        if (typeof h !== "string" || !/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(h)) {
+          throw new Error("FB.hex: 期望 #RGB 或 #RRGGBB，收到 " + h);
+        }
         let s = h.replace("#", "");
         if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
         return { r: parseInt(s.slice(0, 2), 16) / 255, g: parseInt(s.slice(2, 4), 16) / 255, b: parseInt(s.slice(4, 6), 16) / 255 };
@@ -37,7 +40,7 @@ module RubyFigmaBridge
       },
       async cloneOf(id) { try { const n = await figma.getNodeByIdAsync(id); return n ? n.clone() : null; } catch (e) { return null; } },
       // 绝对坐标（沿 parent 链累加）
-      absOf(n) { let x = n.x, y = n.y, p = n.parent; while (p && p.type !== "PAGE") { x += p.x; y += p.y; p = p.parent; } return { x, y }; },
+      absOf(n) { if (n && n.type === "PAGE") return { x: 0, y: 0 }; let x = n.x, y = n.y, p = n.parent; while (p && p.type !== "PAGE") { x += p.x; y += p.y; p = p.parent; } return { x, y }; },
       // 铁律：子节点挂到非原点父 frame 前，先把"绝对坐标"的子节点校正为相对坐标（debug log 失败7）
       fixChildren(frame) { const a = FB.absOf(frame); for (const c of [...frame.children]) { c.x -= a.x; c.y -= a.y; } },
       rect(x, y, w, h, r, fillHex, strokeHex) {
@@ -76,13 +79,15 @@ module RubyFigmaBridge
         return null;
       },
       // 组件实例里的文字删不掉、appendChild 也被拒 → 同色遮盖+叠新字，挂到 root（坐标转成相对 root）
-      async coverText(root, t, label, bgHex) {
+      async coverText(root, t, label, bgHex, created) {
         const a = FB.absOf(t), ra = FB.absOf(root), pad = 6;
         const bg = FB.rect(a.x - ra.x - pad, a.y - ra.y - 4, t.width + pad * 2, t.height + 8, 6, bgHex || "#6db8b4");
         bg.name = "按钮文案遮盖";
         root.appendChild(bg);
+        if (created) created.push(bg.id);
         const nt = await FB.mkText(label, t.fontSize, "Medium", "#ffffff", a.x - ra.x, a.y - ra.y);
         root.appendChild(nt);
+        if (created) created.push(nt.id);
         return nt;
       },
       // 素材挑选：优先名字含「宠物立绘」的实例子节点；huaban-* 多半是半透明波纹装饰，别拿去当主体图
@@ -118,12 +123,13 @@ module RubyFigmaBridge
       // 设置 auto-layout 属性的安全封装（先 resize 再设 sizing mode）
       // opts: { width, height, direction, itemSpacing, padding, primarySizing, counterSizing, primaryAlign, counterAlign }
       configAutoLayout(frame, opts) {
-        if (!FB.hasLayout(frame)) {
-          try { console.warn("FB.configAutoLayout: 节点不是 auto-layout frame: " + frame.name); } catch (e) {}
+        const o = opts || {};
+        // 普通 frame 只有在显式提供 direction 时才允许转换；缺少 direction 时不能静默返回“成功”。
+        if (!FB.hasLayout(frame) && !o.direction) {
+          try { console.warn("FB.configAutoLayout: 普通 frame 必须提供 direction 才能转换: " + frame.name); } catch (e) {}
           return frame;
         }
-        const o = opts || {};
-        // 关键：先 resize（会重置 sizing modes），再设 sizing modes
+        // 关键顺序：先 resize（会重置 layoutSizing），再设置 layoutMode 和 sizing。
         if (o.width !== undefined || o.height !== undefined) {
           frame.resize(o.width !== undefined ? o.width : frame.width,
                        o.height !== undefined ? o.height : frame.height);
@@ -158,24 +164,61 @@ module RubyFigmaBridge
         return node;
       },
 
-      // 安全设置子节点的 layoutSizing（FILL/HUG 前提：父节点必须是 auto-layout）
-      // 官方：FILL/HUG 仅在父节点是 auto-layout 时有效
-      setSizing(node, horizontal, vertical) {
-        if (!FB.hasLayout(node.parent)) {
-          try { console.warn("FB.setSizing: 父节点不是 auto-layout，FILL/HUG 不生效: " + node.name); } catch (e) {}
-          return node;
+      // 普通父节点下按相对坐标移动；auto-layout 的 AUTO 流内子节点必须先改顺序/间距，
+      // 不能假装 x/y 偏移会生效。显式 ABSOLUTE 子节点允许移动。
+      moveNode(node, dx, dy) {
+        if (!node) throw new Error("FB.moveNode: node 为空");
+        if (FB.hasLayout(node.parent) && node.layoutPositioning !== "ABSOLUTE") {
+          throw new Error("FB.moveNode: auto-layout 流内子节点不能直接改 x/y；请使用 reorder_children/set_item_spacing 或先设为 ABSOLUTE");
         }
-        if (horizontal) node.layoutSizingHorizontal = horizontal;
-        if (vertical) node.layoutSizingVertical = vertical;
+        node.x += dx; node.y += dy;
+        return node;
+      },
+
+      // layoutSizing* 的真实枚举是 FIXED/HUG/FILL；AUTO 仅兼容旧 recipe，映射为 HUG。
+      sizingValue(value) {
+        if (value === undefined || value === null || value === "") return null;
+        const normalized = value === "AUTO" ? "HUG" : value;
+        if (["FIXED", "HUG", "FILL"].indexOf(normalized) < 0) {
+          throw new Error("FB.setSizing: 非法 layoutSizing 值 " + value + "（期望 FIXED/HUG/FILL）");
+        }
+        return normalized;
+      },
+      // 先完整校验两个轴，再写入，避免 horizontal 成功、vertical 失败时留下半状态。
+      setSizing(node, horizontal, vertical) {
+        if (!node) throw new Error("FB.setSizing: node 为空");
+        const h = FB.sizingValue(horizontal), v = FB.sizingValue(vertical);
+        if (!h && !v) throw new Error("FB.setSizing: horizontal/vertical 至少一个必须为 FIXED/HUG/FILL");
+        const parentLayout = FB.hasLayout(node.parent);
+        const validate = (axis, value) => {
+          if (!value || value === "FIXED") return; // FIXED always works
+          if (value === "HUG") {
+            const allowed = FB.hasLayout(node) || (node.type === "TEXT" && parentLayout);
+            if (!allowed) throw new Error("FB.setSizing: " + axis + "=HUG 仅适用于 auto-layout frame 或其文本子节点");
+            return;
+          }
+          // FILL 只适用于 auto-layout 的非绝对定位子节点。
+          if (!parentLayout || node.layoutPositioning === "ABSOLUTE") {
+            throw new Error("FB.setSizing: " + axis + "=FILL 需要 auto-layout 父节点且子节点不能为 ABSOLUTE");
+          }
+        };
+        validate("Horizontal", h); validate("Vertical", v);
+        if (h) node.layoutSizingHorizontal = h;
+        if (v) node.layoutSizingVertical = v;
         return node;
       },
 
       // 收集受影响的节点 ID（官方模式：use_figma 调用间无状态持久化，必须返回 ID 供后续引用）
       // 用法：在脚本末尾 return FB.collectIds(created, mutated)
-      collectIds(created, mutated) {
+      collectIds(created, mutated, removed) {
+        // 同时兼容既有节点数组和编译器在操作前捕获的 ID 字符串（remove 后节点可能已失效）。
+        const ids = list => [...new Set((list || []).map(n => typeof n === "string" ? n : n && n.id).filter(Boolean))];
+        const removedNodeIds = ids(removed);
+        const active = list => ids(list).filter(id => removedNodeIds.indexOf(id) < 0);
         return {
-          createdNodeIds: (created || []).map(n => n && n.id).filter(Boolean),
-          mutatedNodeIds: (mutated || []).map(n => n && n.id).filter(Boolean)
+          createdNodeIds: active(created),
+          mutatedNodeIds: active(mutated),
+          removedNodeIds
         };
       },
 
@@ -200,7 +243,7 @@ module RubyFigmaBridge
         return node;
       },
 
-      // ===== v0.17.0 新增：Auto Layout 结构性辅助方法 =====
+      // ===== v0.16.5 新增：Auto Layout 结构性辅助方法 =====
       // 设计动机：report 中 Body 手工定位（lint R9 建议 Auto Layout）、
       // 第三分区"色块+标签"手工对齐 1-3px 振荡——需要一键转换 + wrap 能力。
       // 参考：UiChemy Auto Layout 检查清单 / Locofy Group layers / Figma MCP Rule 12a
@@ -234,7 +277,8 @@ module RubyFigmaBridge
         // 2. 按主轴排序子节点（Figma children 顺序决定 auto layout 视觉顺序）
         const axis = o.sortByAxis || (direction === "VERTICAL" ? "cy" : "cx");
         centers.sort((a, b) => a[axis] - b[axis]);
-        frame.children = centers.map(p => p.c);
+        // children 是只读属性；必须通过 insertChild 重排，不能直接赋值。
+        centers.forEach((p, index) => frame.insertChild(index, p.c));
 
         // 3. 推断 itemSpacing（取主轴上相邻子节点的间隙中位数）
         let itemSpacing = o.itemSpacing;
@@ -264,18 +308,24 @@ module RubyFigmaBridge
         // 4. padding 默认 0（与原 frame 视觉保持一致）
         const padding = o.padding !== undefined ? o.padding : 0;
 
-        // 5. sizing 默认：主轴 HUG（内容决定尺寸），交叉轴 FIXED（保持原尺寸）
-        //    这样子节点不会被拉伸或压缩，视觉上最接近原手工定位
-        const primarySizing = o.primarySizing || "AUTO";
+        // 5. 默认双轴 FIXED，优先保持原 frame 尺寸；调用方可显式选择 AUTO。
+        const primarySizing = o.primarySizing || "FIXED";
         const counterSizing = o.counterSizing || "FIXED";
 
-        // 6. 先 resize（保持原 frame 尺寸），再设 sizing + layoutMode
-        //    注意：layoutMode 的切换要在 resize 之后，避免 sizing 被重置
+        // 6. configAutoLayout 会先 resize，再设置 layoutMode/sizing。
+        //    转换后必须验证 postcondition，不能只记录日志就视为成功。
         FB.configAutoLayout(frame, {
+          width: frame.width, height: frame.height,
           direction, itemSpacing, padding,
           primarySizing, counterSizing,
           primaryAlign: o.primaryAlign, counterAlign: o.counterAlign
         });
+        if (!FB.hasLayout(frame) || frame.layoutMode !== direction) {
+          throw new Error("FB.convertFrameToAutoLayout: layoutMode 转换后验证失败");
+        }
+        if (frame.primaryAxisSizingMode !== primarySizing || frame.counterAxisSizingMode !== counterSizing) {
+          throw new Error("FB.convertFrameToAutoLayout: sizing 转换后验证失败");
+        }
 
         try { console.log("FB.convertFrameToAutoLayout: " + frame.name + " → " + direction
           + " itemSpacing=" + itemSpacing + " children=" + children.length); } catch (e) {}
@@ -290,46 +340,39 @@ module RubyFigmaBridge
       wrapInFrame(children, name, layoutMode) {
         if (!children) { try { console.warn("FB.wrapInFrame: children 为空"); } catch (e) {} return null; }
         const arr = Array.isArray(children) ? children : [children];
-        if (arr.length === 0) return null;
+        if (arr.length === 0 || arr.some(c => !c)) return null;
+        if (layoutMode && ["HORIZONTAL", "VERTICAL"].indexOf(layoutMode) < 0) {
+          throw new Error("FB.wrapInFrame: 非法 layoutMode " + layoutMode);
+        }
+        const parent = arr[0].parent;
+        if (!parent || arr.some(c => c.parent !== parent)) {
+          try { console.warn("FB.wrapInFrame: targets 必须存在且属于同一个 parent"); } catch (e) {}
+          return null;
+        }
 
-        // 1. 计算 bounding box（所有节点的 canvas 绝对坐标）
-        const abs = arr.map(c => FB.absOf(c));
-        const xs = abs.map(a => a.x).concat(arr.map((c, i) => abs[i].x + c.width));
-        const ys = abs.map(a => a.y).concat(arr.map((c, i) => abs[i].y + c.height));
+        // 移动前保存 canvas 绝对坐标，后续所有坐标都显式换算，不依赖 appendChild 的隐式行为。
+        const entries = arr.map(c => ({ c, abs: FB.absOf(c) }));
+        const xs = entries.map(e => e.abs.x).concat(entries.map(e => e.abs.x + e.c.width));
+        const ys = entries.map(e => e.abs.y).concat(entries.map(e => e.abs.y + e.c.height));
         const minX = Math.min(...xs), maxX = Math.max(...xs);
         const minY = Math.min(...ys), maxY = Math.max(...ys);
+        const parentAbs = FB.absOf(parent);
 
-        // 2. 新 frame 的绝对位置 = bbox 左上角
-        //    挂到第一个子节点的 parent（兄弟节点应同 parent）
-        const parent = arr[0].parent;
-        if (!parent) { try { console.warn("FB.wrapInFrame: 子节点无 parent"); } catch (e) {} return null; }
-
-        let frame;
-        if (layoutMode) {
-          frame = FB.createAutoLayout(layoutMode, name || "Frame");
-        } else {
-          frame = figma.createFrame();
-          if (name) frame.name = name;
-        }
+        // 先创建普通 frame，避免子节点在挂载过程中提前参与 auto-layout 流。
+        const frame = figma.createFrame();
+        frame.name = name || "Frame";
         frame.resize(maxX - minX, maxY - minY);
-        parent.appendChild(frame); // append 到 parent 后再设坐标（append 前绝对坐标会被自动重算）
-        FB.placeAt(frame, minX, minY);
+        parent.appendChild(frame);
+        frame.x = minX - parentAbs.x;
+        frame.y = minY - parentAbs.y;
 
-        // 3. 把 children 从原 parent 移到新 frame
-        //    appendChild 会自动从旧 parent 移除
-        for (const c of arr) {
-          frame.appendChild(c);
-        }
+        entries.forEach(e => {
+          frame.appendChild(e.c);
+          e.c.x = e.abs.x - minX;
+          e.c.y = e.abs.y - minY;
+        });
 
-        // 4. 坐标校正：appendChild 后 Figma 会重新计算坐标
-        //    fixChildren 把 frame 的绝对坐标减掉，子节点变成相对 frame 的坐标
-        FB.fixChildren(frame);
-
-        // 5. 如果指定了 layoutMode，进一步推断 itemSpacing
-        if (layoutMode) {
-          FB.convertFrameToAutoLayout(frame, { direction: layoutMode });
-        }
-
+        if (layoutMode) FB.convertFrameToAutoLayout(frame, { direction: layoutMode });
         return frame;
       },
 
@@ -347,7 +390,7 @@ module RubyFigmaBridge
           if (ax === "center_y") return (a.y + a.height / 2) - (b.y + b.height / 2);
           return a.y - b.y;
         });
-        frame.children = sorted; // Figma 允许直接赋值 children 重排
+        sorted.forEach((child, index) => frame.insertChild(index, child));
         return sorted;
       },
 
@@ -357,36 +400,89 @@ module RubyFigmaBridge
       // 如果 newParent 是 auto layout，默认设为参与布局（非 ABSOLUTE）
       reparent(node, newParent, position) {
         if (!node || !newParent) { try { console.warn("FB.reparent: 节点或新 parent 为空"); } catch (e) {} return null; }
+        if (position && position !== "first" && position !== "last" && typeof position !== "object") {
+          throw new Error("FB.reparent: position 仅支持 first/last 或 {x, y}");
+        }
+        if (position && typeof position === "object" &&
+            (typeof position.x !== "number" || (position.y !== undefined && typeof position.y !== "number"))) {
+          throw new Error("FB.reparent: 绝对 position 需要数值 x，以及可选的数值 y");
+        }
 
-        // 先存下原绝对坐标（appendChild 后会变）
-        const abs = FB.absOf(node);
-
+        // appendChild 前保存节点和目标 parent 的 canvas 坐标。
+        const abs = FB.absOf(node), parentAbs = FB.absOf(newParent);
         newParent.appendChild(node);
 
-        // 如果新 parent 不是 auto layout，appendChild 后可以直接设 x/y
-        if (!FB.hasLayout(newParent)) {
-          if (position && position.x !== undefined) {
-            node.x = position.x;
-            node.y = position.y || 0;
-          }
+        // {x, y} 按 canvas 绝对坐标解释，再换算为新 parent 的本地坐标。
+        if (position && typeof position === "object") {
+          const localX = position.x - parentAbs.x;
+          const localY = (position.y === undefined ? abs.y : position.y) - parentAbs.y;
+          if (FB.hasLayout(newParent)) FB.absPos(node, localX, localY);
+          else { node.x = localX; node.y = localY; }
           return node;
         }
 
-        // 新 parent 是 auto layout：让子节点参与布局（不设 ABSOLUTE）
-        node.layoutPositioning = "AUTO";
-
-        // 如果指定了绝对坐标，强制 ABSOLUTE
-        if (position && position.x !== undefined) {
-          FB.absPos(node, position.x, position.y || 0);
-        } else if (position === "first") {
-          // 移到第一个位置：把 node 放到 children[0]
-          const rest = [...newParent.children].filter(c => c.id !== node.id);
-          newParent.children = [node, ...rest];
+        // 普通 parent 默认保持节点原来的 canvas 位置。
+        if (!FB.hasLayout(newParent)) {
+          node.x = abs.x - parentAbs.x;
+          node.y = abs.y - parentAbs.y;
+          return node;
         }
-        // position === "last" 是默认行为，不需要额外操作
 
+        node.layoutPositioning = "AUTO";
+        if (position === "first") newParent.insertChild(0, node);
+        // position === "last" 或未指定时，appendChild 已放在末尾。
         return node;
       },
     };
+
+    // ===== Recipe 编译产物使用的全局 helper（必须与 JS_KIT 一起注入）=====
+    async function findNodeByPath(path) {
+      if (typeof path !== "string" || path.length === 0) throw new Error("findNodeByPath: path 必须是非空字符串");
+      if (/^\d+:\d+$/.test(path)) {
+        const node = await figma.getNodeByIdAsync(path);
+        if (!node) return null;
+        let page = node;
+        while (page && page.type !== "PAGE") page = page.parent;
+        return page === figma.currentPage ? node : null;
+      }
+      const all = figma.currentPage.findAll(() => true);
+      const exact = all.filter(n => n.name === path);
+      const hierarchical = all.filter(n => {
+        const names = [];
+        let current = n;
+        while (current && current.type !== "PAGE") { names.unshift(current.name); current = current.parent; }
+        return names.join("/") === path;
+      });
+      const matches = hierarchical.length > 0 ? hierarchical : exact;
+      if (matches.length === 1) return matches[0];
+      if (matches.length > 1) throw new Error("findNodeByPath: 路径不唯一 " + path + "（" + matches.map(n => n.id).join(", ") + "）");
+      return null;
+    }
+
+    async function setTextContent(node, value) {
+      if (!node || node.type !== "TEXT") throw new Error("setTextContent: 目标不是 TEXT 节点");
+      // canonical recipe：先读取并加载当前字体及所有 styled segments，再修改 characters。
+      const segments = node.characters.length > 0 ? node.getStyledTextSegments(["fontName"]) : [{ fontName: node.fontName }];
+      const fonts = new Map();
+      for (const segment of segments) {
+        const font = segment.fontName;
+        if (!font || font === figma.mixed) throw new Error("setTextContent: 无法确定当前字体，请先显式设置 fontName");
+        fonts.set(font.family + "\n" + font.style, { family: font.family, style: font.style });
+      }
+      for (const font of fonts.values()) await figma.loadFontAsync(font);
+      node.characters = String(value);
+      return node;
+    }
+
+    async function setFillColor(node, hex) {
+      if (!node || !("fills" in node)) throw new Error("setFillColor: 目标不支持 fills");
+      node.fills = [{ type: "SOLID", color: FB.hex(hex) }];
+      return node;
+    }
+
+    async function coverText(node, label, bgHex, created) {
+      if (!node || node.type !== "TEXT" || !node.parent) throw new Error("coverText: 目标必须是拥有 parent 的 TEXT 节点");
+      return FB.coverText(node.parent, node, label, bgHex, created);
+    }
   JS
 end

@@ -1,5 +1,5 @@
 # lib/ruby_figma_bridge/measure.rb
-# v0.17.0 新增：批量 bbox 像素偏差量化门面。
+# v0.16.5 新增：批量 bbox 像素偏差量化门面。
 #
 # 解决的问题：Agent 做 Figma 像素对齐时，反复串行"改一个坐标→截图→量一个 bbox→发现偏差→再改"，
 # 在多元素场景下容易振荡不收敛。本模块提供**一次性对一组 bbox 批量量化**的入口——
@@ -12,6 +12,7 @@
 # VipsDriver 作为 fallback 保留（大图场景），但 vips 驱动不支持 perceptual 与取色，
 # 会对每个 bbox 单独 crop + bandmean。
 
+require "fileutils"
 require_relative "image_diff/driver"
 require_relative "image_diff/vips_driver"
 require_relative "image_diff/chunky_png_driver"
@@ -76,7 +77,7 @@ module RubyFigmaBridge
       end
 
       # VipsDriver 只能 per-bbox 单独 crop + diff
-      vips_per_region(drv, design, render, targets, threshold, fallback)
+      vips_per_region(drv, design, render, targets, threshold, metric, fallback)
     end
 
     private_class_method def normalize_targets(targets)
@@ -95,6 +96,37 @@ module RubyFigmaBridge
       end
     end
 
+    # 将所有 bbox 与设计画布求交，四个方向统一处理。完全越界的目标进入 skipped，
+    # 部分越界的目标保留 requested_bbox + clipped 标记，避免静默测量错误像素。
+    private_class_method def clip_targets(targets, width, height)
+      valid = []
+      skipped = []
+      targets.each do |t|
+        requested = { x: t["x"], y: t["y"], w: t["w"], h: t["h"] }
+        x0 = [t["x"], 0].max
+        y0 = [t["y"], 0].max
+        x1 = [t["x"] + t["w"], width].min
+        y1 = [t["y"] + t["h"], height].min
+        if x1 <= x0 || y1 <= y0
+          skipped << { name: t["name"], bbox: requested, reason: "outside_canvas" }
+          next
+        end
+        clipped = t.merge("x" => x0, "y" => y0, "w" => x1 - x0, "h" => y1 - y0)
+        clipped["requested_bbox"] = requested if requested != { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+        valid << clipped
+      end
+      [valid, skipped]
+    end
+
+    private_class_method def region_identity(t)
+      identity = { name: t["name"], bbox: { x: t["x"], y: t["y"], w: t["w"], h: t["h"] } }
+      if t["requested_bbox"]
+        identity[:requested_bbox] = t["requested_bbox"]
+        identity[:clipped] = true
+      end
+      identity
+    end
+
     # ---- ChunkyPngDriver 路径：整图加载一次，逐 bbox 在内存里遍历 ----
     private_class_method def chunky_per_region(design, render, targets, threshold, metric, include_aa, max_pixels, fallback)
       require "chunky_png"
@@ -107,6 +139,7 @@ module RubyFigmaBridge
         next unless d[:width] * d[:height] > max_pixels
         raise DiffError, "图像过大（#{d[:width]}×#{d[:height]} > max_pixels=#{max_pixels}），建议 --driver=vips 或提高 --max_pixels"
       end
+      targets, skipped = clip_targets(targets, dd[:width], dd[:height])
 
       design_img = ImageDiff::ChunkyPngDriver.new.send(:to_rgb_canvas, ChunkyPNG::Image.from_file(design))
       render_img = ImageDiff::ChunkyPngDriver.new.send(:to_rgb_canvas, ChunkyPNG::Image.from_file(render))
@@ -128,13 +161,11 @@ module RubyFigmaBridge
       regions = targets.map do |t|
         x0 = t["x"]
         y0 = t["y"]
-        cw = [t["w"], w - x0].min
-        ch = [t["h"], h - y0].min
-        next nil unless cw.positive? && ch.positive?
-
+        cw = t["w"]
+        ch = t["h"]
         region_diff(dpx, rpx, w, h, x0, y0, cw, ch, threshold, metric, include_aa)
-          .merge(name: t["name"], bbox: { x: x0, y: y0, w: cw, h: ch })
-      end.compact
+          .merge(region_identity(t))
+      end
 
       {
         driver: "chunky_png",
@@ -148,7 +179,8 @@ module RubyFigmaBridge
           render_original: { width: rd[:width], height: rd[:height] },
           design: { width: dd[:width], height: dd[:height] }
         },
-        regions: regions
+        regions: regions,
+        skipped: skipped
       }
     end
 
@@ -285,49 +317,62 @@ module RubyFigmaBridge
       "#%02x%02x%02x" % [r, g, b]
     end
 
-    # ---- VipsDriver 路径：每个 bbox 单独 crop + bandmean（无 perceptual / 无取色）----
-    private_class_method def vips_per_region(vips_drv, design, render, targets, threshold, fallback)
+    # ---- VipsDriver 路径：归一化并对齐整图后，再按相同 bbox crop + bandmean ----
+    private_class_method def vips_per_region(vips_drv, design, render, targets, threshold, metric, fallback)
       require "tmpdir"
-      raise DiffError, "vips 驱动不支持 perceptual，需改用 --driver=chunky_png --metric=perceptual" unless threshold.is_a?(Integer) || threshold.to_s == threshold.to_i.to_s
+      raise DiffError, "vips 驱动不支持 perceptual，需改用 --driver=chunky_png --metric=perceptual" unless metric == "bandmean"
 
       dd = vips_drv.class.dims(design)
       rd = vips_drv.class.dims(render)
       needed = rd[:width] != dd[:width] || rd[:height] != dd[:height]
+      targets, skipped = clip_targets(targets, dd[:width], dd[:height])
 
       regions = Dir.mktmpdir do |tmp|
-        targets.map do |t|
+        d_norm = File.join(tmp, "design_normalized.png")
+        r_norm = File.join(tmp, "render_normalized.png")
+        vips_drv.class.normalize_rgb(design, d_norm)
+        vips_drv.class.normalize_rgb(render, r_norm)
+        r_aligned = File.join(tmp, "render_aligned.png")
+
+        if needed
+          resized = File.join(tmp, "render_resized.png")
+          scale = dd[:width].to_f / rd[:width]
+          vips_drv.class.sh("resize", r_norm, resized, scale.to_s, "--kernel", "lanczos3")
+          current = resized
+          rsd = vips_drv.class.dims(current)
+          crop_w = [rsd[:width], dd[:width]].min
+          crop_h = [rsd[:height], dd[:height]].min
+          if rsd[:width] != crop_w || rsd[:height] != crop_h
+            cropped = File.join(tmp, "render_cropped.png")
+            vips_drv.class.sh("crop", current, cropped, "0", "0", crop_w.to_s, crop_h.to_s)
+            current = cropped
+            rsd = vips_drv.class.dims(current)
+          end
+          if rsd[:width] != dd[:width] || rsd[:height] != dd[:height]
+            vips_drv.class.sh("embed", current, r_aligned, "0", "0", dd[:width].to_s, dd[:height].to_s)
+          else
+            FileUtils.cp(current, r_aligned)
+          end
+        else
+          FileUtils.cp(r_norm, r_aligned)
+        end
+
+        targets.each_with_index.map do |t, index|
           x0 = t["x"]
           y0 = t["y"]
-          cw = [t["w"], dd[:width] - x0].min
-          ch = [t["h"], dd[:height] - y0].min
-          next nil unless cw.positive? && ch.positive?
-
-          # 单 region crop + diff（vips CLI）
-          d_crop = File.join(tmp, "d_#{t["name"]}.png")
-          r_crop = File.join(tmp, "r_#{t["name"]}.png")
-          vips_drv.class.sh("crop", design, d_crop, x0.to_s, y0.to_s, cw.to_s, ch.to_s)
-
-          # render 对齐后再 crop：先缩放到 design 画布尺寸，再从同一坐标裁
-          r_aligned = File.join(tmp, "r_aligned_#{t["name"]}.png")
-          if needed
-            scale = dd[:width].to_f / rd[:width]
-            vips_drv.class.sh("resize", render, r_aligned, scale.to_s, "--kernel", "lanczos3")
-          else
-            FileUtils.cp(render, r_aligned)
-          end
-          rsd = vips_drv.class.dims(r_aligned)
-          cw2 = [cw, rsd[:width] - x0].min
-          ch2 = [ch, rsd[:height] - y0].min
-          next nil unless cw2.positive? && ch2.positive?
-          vips_drv.class.sh("crop", r_aligned, r_crop, x0.to_s, y0.to_s, cw2.to_s, ch2.to_s)
-
-          # crop 后 bandmean diff（复用 VipsDriver 内部流程的裁剪版）
+          cw = t["w"]
+          ch = t["h"]
+          d_crop = File.join(tmp, "design_#{index}.png")
+          r_crop = File.join(tmp, "render_#{index}.png")
+          vips_drv.class.sh("crop", d_norm, d_crop, x0.to_s, y0.to_s, cw.to_s, ch.to_s)
+          vips_drv.class.sh("crop", r_aligned, r_crop, x0.to_s, y0.to_s, cw.to_s, ch.to_s)
           res = vips_region_bandmean(vips_drv, d_crop, r_crop, threshold.to_i)
-          res.merge(name: t["name"], bbox: { x: x0, y: y0, w: cw, h: ch },
-                    center_design: nil, center_render: nil, aa_pixels_ignored: 0,
-                    kind: res[:mismatch_pct].to_f > 0.0 ? "unknown" : "match",
-                    likely_cause: nil, details: nil)
-        end.compact
+          res.merge(region_identity(t)).merge(
+            center_design: nil, center_render: nil, aa_pixels_ignored: 0,
+            kind: res[:mismatch_pct].to_f > 0.0 ? "unknown" : "match",
+            likely_cause: nil, details: nil
+          )
+        end
       end
 
       {
@@ -342,16 +387,23 @@ module RubyFigmaBridge
           render_original: { width: rd[:width], height: rd[:height] },
           design: { width: dd[:width], height: dd[:height] }
         },
-        regions: regions
+        regions: regions,
+        skipped: skipped
       }
     end
 
-    # 对两张已对齐、同尺寸的 crop 图跑 bandmean diff，返回 mismatch 统计
-    private_class_method def vips_region_bandmean(vips_drv, d3_path, r3_path, threshold)
+    # 对两张已归一化、尺寸完全相同的 crop 图跑 bandmean diff。
+    private_class_method def vips_region_bandmean(vips_drv, design_crop, render_crop, threshold)
       Dir.mktmpdir do |tmp|
-        dd = vips_drv.class.dims(d3_path)
-        r3 = File.join(tmp, "r3.png")
-        vips_drv.class.normalize_rgb(r3_path, r3)
+        d3 = File.join(tmp, "design_rgb.png")
+        r3 = File.join(tmp, "render_rgb.png")
+        vips_drv.class.normalize_rgb(design_crop, d3)
+        vips_drv.class.normalize_rgb(render_crop, r3)
+        dd = vips_drv.class.dims(d3)
+        rd = vips_drv.class.dims(r3)
+        unless dd[:width] == rd[:width] && dd[:height] == rd[:height] && dd[:bands] == rd[:bands]
+          raise DiffError, "crop 对齐失败：design=#{dd} render=#{rd}"
+        end
 
         diff = File.join(tmp, "diff.v")
         abs = File.join(tmp, "abs.v")
@@ -359,7 +411,7 @@ module RubyFigmaBridge
         mask = File.join(tmp, "mask.v")
         d16 = File.join(tmp, "d16.v")
         r16 = File.join(tmp, "r16.v")
-        vips_drv.class.sh("cast", d3_path, d16, "float")
+        vips_drv.class.sh("cast", d3, d16, "float")
         vips_drv.class.sh("cast", r3, r16, "float")
         vips_drv.class.sh("subtract", d16, r16, diff)
         vips_drv.class.sh("abs", diff, abs)

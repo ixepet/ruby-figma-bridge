@@ -9,7 +9,7 @@ class TestLayerLint < Minitest::Test
 
   # 规范合规的屏幕：分区前缀齐全且有序，背景区内允许默认名（降级 info）
   FIXTURE_CLEAN = <<~XML
-    <frame id="1:1" name="屏幕A" x="0" y="0" width="402" height="874">
+    <frame id="1:1" name="屏幕A" x="0" y="0" width="402" height="874" layoutMode="VERTICAL" itemSpacing="12" paddingTop="0" paddingRight="0" paddingBottom="0" paddingLeft="0">
       <frame id="1:2" name="00_背景/山水" x="0" y="0" width="402" height="874">
         <rounded-rectangle id="1:3" name="Rectangle 100" x="0" y="0" width="402" height="874" />
       </frame>

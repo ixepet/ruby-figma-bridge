@@ -27,6 +27,7 @@
 require "json"
 require "fileutils"
 require "time"
+require_relative "metric"
 
 module RubyFigmaBridge
   class SessionState
@@ -518,17 +519,20 @@ module RubyFigmaBridge
       self
     end
 
-    # diff_result 为 PixelDiff.compare 的返回（symbol key）；pass = mismatch_pct ≤ pass_threshold
+    # diff_result 可使用 symbol 或 string key；非法指标不得落盘为 pass/fail 验收状态。
     def update_diff(diff_result, design: nil, pass_threshold: PASS_PCT_THRESHOLD)
       r = diff_result || {}
-      pct = pick(r, :mismatch_pct, "mismatch_pct")
+      pct = Metric.percentage(r, :mismatch_pct)
+      raise ArgumentError, "mismatch_pct 必须是 0–100 的有限数值，拒绝更新 diff 验收状态" unless pct
+      threshold = Metric.percentage({ value: pass_threshold }, :value)
+      raise ArgumentError, "pass_threshold 必须是 0–100 的有限数值" unless threshold
       @data["last_diff"] = {
         "mismatch_pct" => pct,
         "threshold" => pick(r, :threshold, "threshold"),
         "metric" => pick(r, :metric, "metric"),
         "driver" => pick(r, :driver, "driver"),
         "diff_image" => pick(r, :diff_image, "diff_image"),
-        "pass" => pct.to_f <= pass_threshold.to_f
+        "pass" => pct.to_f <= threshold.to_f
       }
       @data["last_design_png"] = design.to_s if design && !design.to_s.empty?
       save

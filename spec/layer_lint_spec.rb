@@ -78,6 +78,20 @@ RSpec.describe RubyFigmaBridge::LayerLint do
     report[:issues].select { |i| i.rule == rule && (severity.nil? || i.severity == severity) }
   end
 
+  def structured_layout_xml(layout_mode: nil, ys: [0, 100, 200], item_spacing: nil)
+    attrs = []
+    attrs << %(layoutMode="#{layout_mode}") if layout_mode
+    attrs << %(itemSpacing="#{item_spacing}") if item_spacing
+    children = ys.each_with_index.map do |y, i|
+      %(  <frame id="r:#{i + 2}" name="0#{i + 1}_内容/卡片" x="0" y="#{y}" width="100" height="50" />)
+    end.join("\n")
+    <<~XML
+      <frame id="r:1" name="屏幕" x="0" y="0" width="400" height="400" #{attrs.join(' ')}>
+      #{children}
+      </frame>
+    XML
+  end
+
   describe ".extract_xml" do
     it "strips trailing text after closing tag" do
       xml = described_class.extract_xml(fixture_hidden_tail)
@@ -261,6 +275,42 @@ RSpec.describe RubyFigmaBridge::LayerLint do
     context "with invalid input" do
       it "raises ArgumentError" do
         expect { described_class.lint_metadata("不是 XML 的内容") }.to raise_error(ArgumentError)
+      end
+
+      it "reports truncated metadata as ArgumentError with a useful hint" do
+        truncated = '<frame id="1:1" name="屏幕" x="0" y="0" width="100" height="100">'
+        expect { described_class.lint_metadata(truncated) }
+          .to raise_error(ArgumentError, /截断|完整的 get_metadata/)
+      end
+    end
+
+    context "R9 layout mode evidence" do
+      it "does not treat missing layoutMode as NONE" do
+        report = described_class.lint_metadata(structured_layout_xml)
+        expect(issues_of(report, "R9")).to be_empty
+        expect(report[:stats][:layout_mode_unknown]).to eq(4)
+        expect(described_class.format_markdown(report)).to include("不将其误判为 `NONE`")
+      end
+
+      it "warns only for explicit NONE with an ordered flow" do
+        report = described_class.lint_metadata(structured_layout_xml(layout_mode: "NONE"))
+        expect(issues_of(report, "R9", "warn").length).to eq(1)
+        expect(issues_of(report, "R9", "warn").first.message).to include("layoutMode=NONE")
+      end
+
+      it "skips a frame that explicitly uses auto layout" do
+        report = described_class.lint_metadata(structured_layout_xml(layout_mode: "VERTICAL"))
+        expect(issues_of(report, "R9")).to be_empty
+      end
+
+      it "does not infer layout responsibility from unordered absolute layers" do
+        report = described_class.lint_metadata(structured_layout_xml(layout_mode: "NONE", ys: [0, 200, 100]))
+        expect(issues_of(report, "R9")).to be_empty
+      end
+
+      it "keeps negative auto-layout itemSpacing as a real R9b warning" do
+        report = described_class.lint_metadata(structured_layout_xml(layout_mode: "VERTICAL", item_spacing: -4))
+        expect(issues_of(report, "R9b", "warn").length).to eq(1)
       end
     end
 

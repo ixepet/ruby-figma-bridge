@@ -6,7 +6,7 @@ RSpec.describe "v0.11.0 优化" do
   describe "LayerLint R9 (auto-layout 建议)" do
     it "flags frame with 3+ aligned same-type children" do
       xml = <<~XML
-        <frame id="1:1" name="卡片列表" x="0" y="0" width="402" height="874">
+        <frame id="1:1" name="卡片列表" x="0" y="0" width="402" height="874" layoutMode="NONE">
           <frame id="1:2" name="卡片A" x="20" y="100" width="362" height="164" />
           <frame id="1:3" name="卡片B" x="20" y="280" width="362" height="164" />
           <frame id="1:4" name="卡片C" x="20" y="460" width="362" height="164" />
@@ -15,7 +15,7 @@ RSpec.describe "v0.11.0 优化" do
       report = RubyFigmaBridge::LayerLint.lint_metadata(xml)
       r9 = report[:issues].select { |i| i.rule == "R9" }
       expect(r9.length).to eq(1)
-      expect(r9[0].severity).to eq("warn")  # v0.17.0: R9 从 info 升 warn（官方 MCP Rule 12a 是强指令）
+      expect(r9[0].severity).to eq("warn")  # v0.16.5: R9 从 info 升 warn（官方 MCP Rule 12a 是强指令）
       expect(r9[0].message).to include("auto layout")
     end
 
@@ -46,7 +46,7 @@ RSpec.describe "v0.11.0 优化" do
 
     it "does not flag horizontal aligned children (same y)" do
       xml = <<~XML
-        <frame id="1:1" name="横向列表" x="0" y="0" width="874" height="402">
+        <frame id="1:1" name="横向列表" x="0" y="0" width="874" height="402" layoutMode="NONE">
           <frame id="1:2" name="项A" x="100" y="20" width="164" height="362" />
           <frame id="1:3" name="项B" x="280" y="20" width="164" height="362" />
           <frame id="1:4" name="项C" x="460" y="20" width="164" height="362" />

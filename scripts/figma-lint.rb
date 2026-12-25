@@ -2,7 +2,7 @@
 # frozen_string_literal: true
 # @command figma-lint
 # @desc 图层组织体检：按 docs/layer-organization.md 的规范检查结构树
-#       （分区前缀/默认名可寻址性/浮层 z 序/弹窗背景克隆帧/toast 置顶等 R1-R8），
+#       （分区前缀/默认名可寻址性/浮层 z 序/弹窗背景克隆帧/toast 置顶等 R1-R10），
 #       输出 markdown 报告；存在 error 级问题时进程退出码为 1（可作 CI 门禁）。
 #       规范全文见 docs/layer-organization.md，经验出处见 docs/execution-report-还原度与图层组织-2026-12.md。
 # @usage ruby bin/ruby-figma figma-lint "https://www.figma.com/design/KEY/F?node-id=809-2" --out=lint.md
