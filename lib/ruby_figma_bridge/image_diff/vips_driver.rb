@@ -109,6 +109,21 @@ module RubyFigmaBridge
         self.class.normalize_rgb(src, dst)
       end
 
+      # relational_const 的单波段掩码只有 0/255，直方图第 255 bin 就是 mismatch 像素数。
+      # 与 avg(mask)/255 数学等价，但避免旧 libvips 对 tiny uchar 图 avg 抛「dest too small」。
+      def self.mask_mismatch_pixels(mask)
+        hist = "#{mask}.hist.v"
+        sh("hist_find", mask, hist)
+        raw = sh("getpoint", hist, "255", "0").strip
+        count = Float(raw)
+        unless count.finite? && count >= 0 && count == count.round
+          raise RubyFigmaBridge::DiffError, "非法 vips mask 像素数: #{raw.inspect}"
+        end
+        count.to_i
+      rescue ArgumentError, TypeError => e
+        raise RubyFigmaBridge::DiffError, "无法解析 vips mask 直方图: #{e.message}"
+      end
+
       # v0.14.0 regions/crops 参数仅为签名对齐透传：vips CLI 拿不到像素级掩码，
       # regions 恒为 nil（调用方按 nil 走 DiffAttribution 整体兜底），crops 忽略。
       def compare(design:, render:, out: "diff.png", threshold: 8, max_pixels: nil,
@@ -168,11 +183,11 @@ module RubyFigmaBridge
           self.class.sh("bandmean", abs, gray) # 多波段 → 单波段灰度
           mean = self.class.sh("avg", gray).to_f
           max = self.class.sh("max", gray).to_f
-          # 差异掩码：灰度差 > threshold 的像素置 255，avg/255*100 即不一致像素占比
+          # 差异掩码：灰度差 > threshold 的像素置 255，直方图直接计数，避免旧 libvips tiny avg Bug。
           self.class.sh("relational_const", gray, mask, "more", threshold.to_s)
-          mask_mean = self.class.sh("avg", mask).to_f
-          mismatch_pct = mask_mean / 255.0 * 100.0
           sample_count = dd[:width] * dd[:height] # 有效样本数（设计画布像素数），便于跨轮次对比
+          mismatch_pixels = self.class.mask_mismatch_pixels(mask)
+          mismatch_pct = mismatch_pixels.to_f / sample_count * 100.0
 
           # 热力图：把灰度差放大，差异越大越亮
           vis = File.join(tmp, "vis.v")
@@ -184,7 +199,7 @@ module RubyFigmaBridge
 
           Result.new(
             mismatch_pct: mismatch_pct.round(3),
-            mismatch_pixels: (mismatch_pct / 100.0 * sample_count).round,
+            mismatch_pixels: mismatch_pixels,
             mean: mean.round(3),
             max: max.round(1),
             threshold: threshold,

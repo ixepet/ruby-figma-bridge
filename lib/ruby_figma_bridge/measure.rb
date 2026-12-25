@@ -419,13 +419,14 @@ module RubyFigmaBridge
         mean = vips_drv.class.sh("avg", gray).to_f
         max = vips_drv.class.sh("max", gray).to_f
         vips_drv.class.sh("relational_const", gray, mask, "more", threshold.to_s)
-        mask_mean = vips_drv.class.sh("avg", mask).to_f
-        mismatch_pct = mask_mean / 255.0 * 100.0
         sample_count = dd[:width] * dd[:height]
+        raise DiffError, "crop 没有有效像素" unless sample_count.positive?
+        mismatch_pixels = vips_drv.class.mask_mismatch_pixels(mask)
+        mismatch_pct = mismatch_pixels.to_f / sample_count * 100.0
 
         {
           mismatch_pct: mismatch_pct.round(3),
-          mismatch_pixels: (mismatch_pct / 100.0 * sample_count).round,
+          mismatch_pixels: mismatch_pixels,
           mean: mean.round(3),
           max: max.round(1),
           threshold: threshold,
