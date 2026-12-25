@@ -7,9 +7,15 @@ RSpec.describe RubyFigmaBridge::ImageDiff::Selector do
 
   around do |ex|
     old = ENV["RUBY_FIGMA_BRIDGE_IMAGE_DIFF_DRIVER"]
+    old_warned = described_class.instance_variable_get(:@warned)
     ENV.delete("RUBY_FIGMA_BRIDGE_IMAGE_DIFF_DRIVER")
-    ex.run
-    old ? ENV["RUBY_FIGMA_BRIDGE_IMAGE_DIFF_DRIVER"] = old : ENV.delete("RUBY_FIGMA_BRIDGE_IMAGE_DIFF_DRIVER")
+    described_class.instance_variable_set(:@warned, nil)
+    begin
+      ex.run
+    ensure
+      old ? ENV["RUBY_FIGMA_BRIDGE_IMAGE_DIFF_DRIVER"] = old : ENV.delete("RUBY_FIGMA_BRIDGE_IMAGE_DIFF_DRIVER")
+      described_class.instance_variable_set(:@warned, old_warned)
+    end
   end
 
   describe "auto" do
